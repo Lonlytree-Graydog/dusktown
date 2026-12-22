@@ -1,6 +1,6 @@
-// Single source of truth for the three round difficulties. Imported by both the
+// Single source of truth for the four round difficulties. Imported by both the
 // browser client and the co-op server so scoring stays in lockstep.
-export const DIFFICULTY_ORDER = Object.freeze(['casual', 'normal', 'hard']);
+export const DIFFICULTY_ORDER = Object.freeze(['casual', 'normal', 'hard', 'sky']);
 
 export const DIFFICULTIES = Object.freeze({
   casual: Object.freeze({
@@ -38,6 +38,19 @@ export const DIFFICULTIES = Object.freeze({
     maxHealthMultiplier: 0.5,
     firstAidHealMultiplier: 0.5,
     rulesText: '同正常规则 · 移速上限 80% · 生命上限 50% · 急救包回血减半',
+  }),
+  sky: Object.freeze({
+    id: 'sky',
+    name: '天空',
+    en: 'SKY',
+    coefficient: 1.75,
+    allSafesNeedKey: true,
+    manholesNeedCrowbar: true,
+    speedMultiplier: 1,
+    maxHealthMultiplier: 1,
+    firstAidHealMultiplier: 1,
+    skyWorld: true,
+    rulesText: '同正常规则 · 悬空车道/悬浮无轮 · 斑马线按绿/黄/红灯带定时显隐 · 车撞不掉落 · 坠落扣15生命上限（上限<50无法冲刺，≤0判负）',
   }),
 });
 

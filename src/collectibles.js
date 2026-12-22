@@ -1189,7 +1189,7 @@ export class Collectibles {
     const kz = Math.floor(z / P);
     if (kx < -N || kx >= N || kz < -N || kz >= N) return false;
     const surface = this.city.surfaceInfoAt(x, z);
-    if (surface.height <= 0 || surface.type === 'road') return false;
+    if (surface.height <= 0 || surface.type === 'road' || surface.type === 'crosswalk') return false;
     if (hypot(x - this.city.spawn.x, z - this.city.spawn.z) < 4.2) return false;
     // Ground loot should never sit inside a parcel — the lid has to read as a
     // single clean silhouette from the street.
@@ -1550,7 +1550,7 @@ export class Collectibles {
     if (hypot(x - this.city.spawn.x, z - this.city.spawn.z) < PACKAGE_SPAWN_CLEAR) return false;
     const surface = this.city.surfaceInfoAt(x, z);
     // Pavement and park lawn are fine; the road (height zero) never is.
-    if (surface.height <= 0 || surface.type === 'road') return false;
+    if (surface.height <= 0 || surface.type === 'road' || surface.type === 'crosswalk') return false;
     const spacing = relaxed ? 2.2 : PACKAGE_MIN_SPACING;
     for (const pkg of placed) {
       if (hypot(x - pkg.x, z - pkg.z) < spacing) return false;
@@ -1611,7 +1611,7 @@ export class Collectibles {
   _manholeSpotClear(x, z, placed, spacing = MANHOLE_MIN_SPACING, padding = 0.05) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
     const surface = this.city.surfaceInfoAt(x, z);
-    if (surface.height <= 0 || surface.type === 'road') return false;
+    if (surface.height <= 0 || surface.type === 'road' || surface.type === 'crosswalk') return false;
     if (hypot(x - this.city.spawn.x, z - this.city.spawn.z) < 1.6) return false;
     // Parcels also sit out on the sidewalks; never bury one under a cover.
     for (const pkg of this.packages) {
@@ -1840,7 +1840,7 @@ export class Collectibles {
   _trashCanSpotClear(x, z, placed) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
     const surface = this.city.surfaceInfoAt(x, z);
-    if (surface.height <= 0 || surface.type === 'road') return false;
+    if (surface.height <= 0 || surface.type === 'road' || surface.type === 'crosswalk') return false;
     if (hypot(x - this.city.spawn.x, z - this.city.spawn.z) < TRASH_CAN_SPAWN_CLEAR) return false;
     for (const can of placed) {
       if (hypot(x - can.x, z - can.z) < TRASH_CAN_MIN_SPACING) return false;
@@ -3629,9 +3629,10 @@ export class Collectibles {
     const x = Number(drop.x);
     const z = Number(drop.z);
     if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const groundY = this.city.surfaceHeightAt(x, z);
     const baseY = Number.isFinite(Number(drop.y))
       ? Number(drop.y)
-      : this.city.surfaceHeightAt(x, z) + 0.02;
+      : (groundY == null ? 0 : groundY) + 0.02;
     const item = {
       id: itemId,
       typeId: drop.typeId,

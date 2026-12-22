@@ -16,6 +16,7 @@ const fragmentShader = /* glsl */`
   uniform vec3 cloudColor;
   uniform vec3 sunDirection;
   uniform float uTime;
+  uniform float uBelowSky;
   varying vec3 vDirection;
 
   float hash(vec2 p) {
@@ -77,9 +78,26 @@ const fragmentShader = /* glsl */`
       sky = mix(sky, cloudTint, cloud * 0.58);
     }
 
-    // Soft haze hugging the horizon; below the horizon the dome fades to earth.
+    // Soft haze hugging the horizon; below the horizon the dome fades to earth,
+    // or to a lower cloud sea in the sky difficulty.
     sky = mix(sky, horizonColor, exp(-h * 15.0) * 0.3);
-    sky = mix(groundColor, sky, smoothstep(-0.06, 0.015, dir.y));
+    if (uBelowSky > 0.5) {
+      float below = max(-dir.y, 0.0);
+      vec3 lower = mix(horizonColor, mix(horizonColor, topColor, 0.72), clamp(below * 2.4, 0.0, 1.0));
+      vec2 q = dir.xz / (below + 0.22);
+      q.x *= 0.44;
+      q.y *= 1.2;
+      vec2 driftLow = vec2(-uTime * 0.0018, uTime * 0.0007);
+      float lowBase = fbm(q * 1.45 + driftLow);
+      float lowDetail = fbm(q * 3.8 + driftLow * 1.6 + vec2(4.1, 2.7));
+      float lowCloud = smoothstep(0.44, 0.66, lowBase * 0.72 + lowDetail * 0.4);
+      vec3 cloudLow = mix(cloudColor * vec3(0.64, 0.58, 0.67), mix(cloudColor, sunColor, 0.38), 0.5);
+      lower = mix(lower, cloudLow, lowCloud * smoothstep(0.0, 0.32, below) * 0.66);
+      float edge = smoothstep(-0.06, 0.015, dir.y);
+      sky = mix(lower, sky, edge);
+    } else {
+      sky = mix(groundColor, sky, smoothstep(-0.06, 0.015, dir.y));
+    }
 
     gl_FragColor = vec4(sky, 1.0);
     #include <tonemapping_fragment>
@@ -102,6 +120,7 @@ export class Sky {
         cloudColor: { value: new THREE.Color(colors.cloud) },
         sunDirection: { value: this.sunDirection },
         uTime: { value: 0 },
+        uBelowSky: { value: 0 },
       },
       side: THREE.BackSide,
       depthWrite: false,
@@ -118,6 +137,10 @@ export class Sky {
   update(camera, elapsed) {
     this.mesh.position.copy(camera.position);
     this.material.uniforms.uTime.value = elapsed;
+  }
+
+  setBelowSky(enabled) {
+    this.material.uniforms.uBelowSky.value = enabled ? 1 : 0;
   }
 
   dispose() {

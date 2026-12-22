@@ -24,6 +24,7 @@ const ROAD_LEVEL = 0.004;
 const CROSSWALK_START_CLEARANCE = 14;
 const CROSSWALK_DANGER_CLEARANCE = 10;
 const CAR_MOVING_SPEED = 0.25;
+const SKY_CROSSWALK_TIME_MARGIN = 0.4;
 const ROAMER_COUNT = 100;
 const BLOCK_MIN = -N;
 const BLOCK_MAX = N - 1;
@@ -595,6 +596,9 @@ export class Pedestrians {
   _crosswalkAllowed(crosswalk) {
     const traffic = this.traffic;
     if (!traffic) return true;
+    if (traffic.skyMode && !traffic.isCrosswalkSolid(crosswalk.ix, crosswalk.iz, crosswalk.axis)) {
+      return false;
+    }
     const intersection = traffic.getIntersection(crosswalk.ix, crosswalk.iz);
     // Cars on the crossed road currently own the junction: they are streaming
     // through, so wait at the kerb.
@@ -606,6 +610,15 @@ export class Pedestrians {
       }
     }
     return true;
+  }
+
+  _crosswalkHasEnoughTime(crosswalk, ped, edgeDist, roadEnd) {
+    const traffic = this.traffic;
+    if (!traffic?.skyMode) return true;
+    const remaining = traffic.skyCrosswalkRemaining(crosswalk.ix, crosswalk.iz, crosswalk.axis);
+    const distance = Math.max(0, roadEnd - edgeDist);
+    const needed = distance / Math.max(0.01, ped.speed) + SKY_CROSSWALK_TIME_MARGIN;
+    return remaining >= needed;
   }
 
   _crosswalkDanger(crosswalk) {
@@ -684,7 +697,8 @@ export class Pedestrians {
         // At the kerb, about to step onto the carriageway. The d check keeps
         // the exit-side kerb from being mistaken for the entry kerb once a
         // crossing has finished.
-        if (this._crosswalkAllowed(crosswalk) && !this._crosswalkDanger(crosswalk)) {
+        if (this._crosswalkAllowed(crosswalk) && !this._crosswalkDanger(crosswalk)
+          && this._crosswalkHasEnoughTime(crosswalk, ped, d, roadEnd)) {
           crossing = true;
           if (this.traffic) this.traffic.holdCrosswalk(crosswalk.ix, crosswalk.iz, crosswalk.axis);
         } else {
@@ -737,7 +751,10 @@ export class Pedestrians {
     const onRoad = currentEdge.kind === 'crosswalk'
       && ped.edgeDist > currentSpan.approachLength - 0.02
       && ped.edgeDist < currentSpan.approachLength + currentSpan.roadLength;
-    const targetLevel = onRoad ? ROAD_LEVEL : SIDEWALK_LEVEL;
+    const skyWalk = Boolean(this.traffic?.skyMode);
+    const targetLevel = onRoad
+      ? (skyWalk ? CITY.SKY_CROSSWALK_HEIGHT + 0.002 : ROAD_LEVEL)
+      : SIDEWALK_LEVEL;
     ped.level += (targetLevel - ped.level) * (1 - Math.exp(-12 * dt));
 
     ped.baseX = sample.x;

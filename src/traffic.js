@@ -18,6 +18,18 @@ const INTERSECTION_CLAIM_RANGE = 18;
 const INTERSECTION_BRAKE = 6.5;
 const FOLLOW_BRAKE = 6;
 const FOLLOW_GAP = 1.5;
+const SKY_HOVER_HEIGHT = 1.0;
+const SKY_HOVER_BOB = 0.09;
+const SKY_UPPER_LAYER_OFFSET = 5.5;
+const SKY_UPPER_LAYER_BACK_OFFSET = 4.0;
+const SKY_UPPER_LAYER_CHANCE = 0.5;
+const UPPER_CAR_COLORS = [
+  0x4f86a6, 0xc9cf9a, 0xd98e5f, 0x7a6aa6, 0x5fa38b,
+  0xe6c26a, 0xb8695d, 0x8fa9c4, 0xa7b87a, 0xc58aa0,
+];
+const SKY_CROSSWALK_GREEN_SECONDS = 17;
+const SKY_CROSSWALK_YELLOW_SECONDS = 1;
+const SKY_CROSSWALK_TOTAL_SECONDS = SKY_CROSSWALK_GREEN_SECONDS + SKY_CROSSWALK_YELLOW_SECONDS;
 // Raise the whole traffic speed band by 20%: the old 5.4–9.3 m/s range
 // becomes 6.48–11.16 m/s, so both cruising and top speed scale together.
 const SPEED_SCALE = 1.2;
@@ -30,9 +42,12 @@ const CAR_COLORS = [
 ];
 
 export class Traffic {
-  constructor({ scene, seed }) {
+  constructor({ scene, seed, city = null, player = null }) {
     this.scene = scene;
     this.seed = seed;
+    this.city = city;
+    this.player = player;
+    this.skyMode = false;
     this.rng = new RNG(seed ^ 0xca75);
     this.group = new THREE.Group();
     scene.add(this.group);
@@ -158,6 +173,29 @@ export class Traffic {
     this.headMesh.castShadow = false;
     this.tailMesh.castShadow = false;
 
+    // Sky difficulty stacks a second purely visual car layer above the
+    // hovering traffic; it shares the route/color but has no wheels and no
+    // colliders.
+    this.upperBodyMesh = new THREE.InstancedMesh(bodyGeometry, bodyMaterial, this.count);
+    this.upperCabinMesh = new THREE.InstancedMesh(cabin, glassMaterial, this.count);
+    this.upperHeadMesh = new THREE.InstancedMesh(headlightGeometry, headMaterial, this.count);
+    this.upperTailMesh = new THREE.InstancedMesh(taillightGeometry, tailMaterial, this.count);
+    this.upperMeshes = [
+      this.upperBodyMesh, this.upperCabinMesh, this.upperHeadMesh, this.upperTailMesh,
+    ];
+    for (const mesh of this.upperMeshes) {
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.visible = false;
+      this.group.add(mesh);
+    }
+    this.upperBodyMesh.castShadow = true;
+    this.upperBodyMesh.receiveShadow = true;
+    this.upperCabinMesh.castShadow = true;
+    this.upperCabinMesh.receiveShadow = true;
+    this.upperHeadMesh.castShadow = false;
+    this.upperTailMesh.castShadow = false;
+
     const glow = createGlowTexture();
     const positions = new Float32Array(this.count * 2 * 3);
     const geo = new THREE.BufferGeometry();
@@ -175,6 +213,24 @@ export class Traffic {
     }));
     this.lightPoints.frustumCulled = false;
     this.group.add(this.lightPoints);
+
+    const upperPositions = new Float32Array(this.count * 2 * 3);
+    const upperGeo = new THREE.BufferGeometry();
+    upperGeo.setAttribute('position', new THREE.BufferAttribute(upperPositions, 3));
+    this.upperLightPoints = new THREE.Points(upperGeo, new THREE.PointsMaterial({
+      map: glow,
+      color: 0xffd6a0,
+      size: 1.0,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      sizeAttenuation: true,
+    }));
+    this.upperLightPoints.frustumCulled = false;
+    this.upperLightPoints.visible = false;
+    this.group.add(this.upperLightPoints);
   }
 
   _buildRoutes() {
@@ -218,6 +274,25 @@ export class Traffic {
       }
     }
     if (this.bodyMesh.instanceColor) this.bodyMesh.instanceColor.needsUpdate = true;
+
+    const upperPalette = UPPER_CAR_COLORS.map((value) => new THREE.Color(value));
+    const upperRng = new RNG((this.seed ^ 0x51a7e5) >>> 0);
+    let upperCount = 0;
+    for (const car of this.cars) {
+      if (!upperRng.bool(SKY_UPPER_LAYER_CHANCE)) {
+        car.upperIndex = -1;
+        car.upperColor = null;
+        continue;
+      }
+      car.upperIndex = upperCount;
+      car.upperColor = upperPalette[Math.floor(upperRng.float(0, upperPalette.length))];
+      this.upperBodyMesh.setColorAt(upperCount, car.upperColor);
+      upperCount++;
+    }
+    this.upperCount = upperCount;
+    for (const mesh of this.upperMeshes) mesh.count = upperCount;
+    this.upperLightPoints.geometry.setDrawRange(0, upperCount * 2);
+    if (this.upperBodyMesh.instanceColor) this.upperBodyMesh.instanceColor.needsUpdate = true;
   }
 
   _lanePosition(car) {
@@ -252,6 +327,13 @@ export class Traffic {
           // holds every frame; that axis may not claim a new turn until clear.
           holdX: false,
           holdZ: false,
+          skyHoldX: false,
+          skyHoldZ: false,
+          solidAxis: null,
+          skyPhaseTime: 0,
+          skyPendingAxis: null,
+          skySignalX: null,
+          skySignalZ: null,
           _demandX: 0,
           _demandZ: 0,
           claims: new Set(),
@@ -292,6 +374,139 @@ export class Traffic {
     if (!intersection) return;
     if (axis === 'x') intersection.holdX = true;
     else if (axis === 'z') intersection.holdZ = true;
+  }
+
+  setSkyMode(enabled) {
+    const on = Boolean(enabled);
+    if (this.skyMode === on) return;
+    this.skyMode = on;
+    if (this.wheelMesh) this.wheelMesh.visible = !on;
+    for (const mesh of this.upperMeshes || []) mesh.visible = on;
+    if (this.upperLightPoints) this.upperLightPoints.visible = on;
+    for (const intersection of this.intersections || []) {
+      intersection.solidAxis = null;
+      intersection.skyPendingAxis = null;
+      intersection.skyPhaseTime = 0;
+      intersection.skyHoldX = false;
+      intersection.skyHoldZ = false;
+      intersection.skySignalX = null;
+      intersection.skySignalZ = null;
+    }
+    if (on) {
+      this._initializeSkyCrosswalks();
+      this.update(0, 0);
+    }
+  }
+
+  _initializeSkyCrosswalks() {
+    if (!this.intersections) return;
+    for (const intersection of this.intersections) {
+      intersection.solidAxis = 'x';
+      intersection.skyPendingAxis = null;
+      intersection.skyPhaseTime = 0;
+      intersection.skySignalX = null;
+      intersection.skySignalZ = null;
+      this._applySkySolid(intersection);
+      this._applySkySignals(intersection);
+    }
+  }
+
+  _applySkySolid(intersection) {
+    if (!this.city) return;
+    const axis = intersection.solidAxis;
+    this.city.setCrosswalkSolid(intersection.ix, intersection.iz, 'x', axis === 'x');
+    this.city.setCrosswalkSolid(intersection.ix, intersection.iz, 'z', axis === 'z');
+  }
+
+  _applySkySignals(intersection) {
+    if (!this.city) return;
+    const axis = intersection.solidAxis;
+    const activeColor = axis === null
+      ? 'red'
+      : (intersection.skyPhaseTime >= SKY_CROSSWALK_GREEN_SECONDS ? 'yellow' : 'green');
+    const signalX = axis === 'x' ? activeColor : 'red';
+    const signalZ = axis === 'z' ? activeColor : 'red';
+    if (signalX !== intersection.skySignalX) {
+      intersection.skySignalX = signalX;
+      this.city.setCrosswalkLight(intersection.ix, intersection.iz, 'x', signalX);
+    }
+    if (signalZ !== intersection.skySignalZ) {
+      intersection.skySignalZ = signalZ;
+      this.city.setCrosswalkLight(intersection.ix, intersection.iz, 'z', signalZ);
+    }
+  }
+
+  isCrosswalkSolid(ix, iz, axis) {
+    if (!this.skyMode) return true;
+    if (this.city) return this.city.isCrosswalkSolid(ix, iz, axis);
+    return false;
+  }
+
+  skyCrosswalkRemaining(ix, iz, axis) {
+    if (!this.skyMode) return Infinity;
+    const intersection = this.getIntersection(ix, iz);
+    if (!intersection || intersection.solidAxis !== axis || intersection.skyPendingAxis !== null) {
+      return 0;
+    }
+    return Math.max(0, SKY_CROSSWALK_TOTAL_SECONDS - intersection.skyPhaseTime);
+  }
+
+  // Fixed-time sky crosswalk schedule: a crosswalk exists only during its
+  // green + yellow phase (yellow is the final second). Vehicles on the road it
+  // crosses are held for that whole time. Nobody extends the phase; NPCs check
+  // the remaining time before stepping on and wait at the kerb if it is short.
+  _prepareSkyTrafficHolds(dt) {
+    for (const intersection of this.intersections) {
+      if (intersection.skyPendingAxis !== null) {
+        intersection.skyHoldX = true;
+        intersection.skyHoldZ = true;
+        continue;
+      }
+      const axis = intersection.solidAxis;
+      if (axis === null) {
+        intersection.skyHoldX = true;
+        intersection.skyHoldZ = true;
+        continue;
+      }
+      intersection.skyHoldX = axis === 'x';
+      intersection.skyHoldZ = axis === 'z';
+      intersection.skyPhaseTime += dt;
+    }
+  }
+
+  _updateSkyCrosswalks() {
+    for (const intersection of this.intersections) {
+      if (intersection.skyPendingAxis !== null) {
+        this._applySkySignals(intersection);
+        if (intersection.ownerAxis === null && intersection.claims.size === 0) {
+          intersection.solidAxis = intersection.skyPendingAxis;
+          intersection.skyPendingAxis = null;
+          intersection.skyPhaseTime = 0;
+          this._applySkySolid(intersection);
+          this._applySkySignals(intersection);
+        }
+        continue;
+      }
+      if (intersection.solidAxis === null) {
+        intersection.solidAxis = 'x';
+        intersection.skyPhaseTime = 0;
+        this._applySkySolid(intersection);
+      }
+      if (intersection.skyPhaseTime >= SKY_CROSSWALK_TOTAL_SECONDS) {
+        const active = intersection.solidAxis;
+        const next = active === 'x' ? 'z' : 'x';
+        intersection.solidAxis = null;
+        intersection.skyPendingAxis = next;
+        intersection.skyPhaseTime = 0;
+        this._applySkySolid(intersection);
+        if (intersection.ownerAxis === null && intersection.claims.size === 0) {
+          intersection.solidAxis = next;
+          intersection.skyPendingAxis = null;
+          this._applySkySolid(intersection);
+        }
+      }
+      this._applySkySignals(intersection);
+    }
   }
 
   _deconflictInitialPositions() {
@@ -384,8 +599,10 @@ export class Traffic {
     //    from eligibility while someone is on its crosswalk.
     for (const intersection of this.intersections) {
       if (intersection.ownerAxis !== null) continue;
-      const demandX = intersection.holdX ? 0 : intersection._demandX;
-      const demandZ = intersection.holdZ ? 0 : intersection._demandZ;
+      const holdX = intersection.holdX || intersection.skyHoldX;
+      const holdZ = intersection.holdZ || intersection.skyHoldZ;
+      const demandX = holdX ? 0 : intersection._demandX;
+      const demandZ = holdZ ? 0 : intersection._demandZ;
       if (demandX === 0 && demandZ === 0) continue;
       if (demandX > 0 && demandZ > 0) {
         intersection.grantAxis = intersection.lastServedAxis === 'x'
@@ -402,7 +619,9 @@ export class Traffic {
       const approach = car._approach;
       if (!approach || !approach.boxRoom) continue;
       const intersection = approach.intersection;
-      const held = car.axis === 'x' ? intersection.holdX : intersection.holdZ;
+      const held = car.axis === 'x'
+        ? (intersection.holdX || intersection.skyHoldX)
+        : (intersection.holdZ || intersection.skyHoldZ);
       if (held) continue;
       const mayEnter = intersection.ownerAxis === car.axis
         || (intersection.ownerAxis === null && intersection.grantAxis === car.axis);
@@ -436,12 +655,15 @@ export class Traffic {
     dt = Math.min(dt, 1 / 25);
     const dummy = this.dummy;
     const lightPositions = this.lightPoints.geometry.attributes.position.array;
+    const upperLightPositions = this.upperLightPoints.geometry.attributes.position.array;
 
     // Traffic no longer brakes for the player: stepping into a lane is
     // dangerous, and a moving car launches the player on contact.
     for (const lane of this.lanes) lane.targetSpeed = lane.speed;
 
+    if (this.skyMode) this._prepareSkyTrafficHolds(dt);
     this._updateIntersectionClaims();
+    if (this.skyMode) this._updateSkyCrosswalks();
 
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i];
@@ -507,17 +729,23 @@ export class Traffic {
       const yaw = Math.atan2(pos.fx, pos.fz);
 
       const suspension = Math.sin(elapsed * 9.5 + car.phase) * 0.0045 * Math.min(1, car.speed / 5);
-      dummy.position.set(x, suspension, z);
+      const hover = this.skyMode
+        ? SKY_HOVER_HEIGHT + Math.sin(elapsed * 1.7 + car.phase) * SKY_HOVER_BOB
+          + Math.sin(elapsed * 2.9 + car.phase * 0.6) * SKY_HOVER_BOB * 0.35
+        : 0;
+      dummy.position.set(x, this.skyMode ? hover : suspension, z);
       dummy.rotation.set(
-        Math.sin(elapsed * 6.7 + car.phase) * 0.0012,
+        Math.sin(elapsed * 6.7 + car.phase) * 0.0012
+          + (this.skyMode ? Math.sin(elapsed * 1.1 + car.phase * 0.7) * 0.018 : 0),
         yaw,
-        Math.sin(elapsed * 8.2 + car.phase) * 0.0018,
+        Math.sin(elapsed * 8.2 + car.phase) * 0.0018
+          + (this.skyMode ? Math.sin(elapsed * 1.4 + car.phase) * 0.026 : 0),
       );
       dummy.scale.setScalar(car.scale);
       dummy.updateMatrix();
       this.bodyMesh.setMatrixAt(i, dummy.matrix);
       this.cabinMesh.setMatrixAt(i, dummy.matrix);
-      this.wheelMesh.setMatrixAt(i, dummy.matrix);
+      if (!this.skyMode) this.wheelMesh.setMatrixAt(i, dummy.matrix);
       this.headMesh.setMatrixAt(i, dummy.matrix);
       this.tailMesh.setMatrixAt(i, dummy.matrix);
 
@@ -527,11 +755,41 @@ export class Traffic {
       const forwardZ = Math.cos(yaw);
       const sideX = Math.cos(yaw);
       const sideZ = -Math.sin(yaw);
+      const lightY = (this.skyMode ? hover : 0) + 0.6 * car.scale;
       for (let s = 0; s < 2; s++) {
         const offset = s === 0 ? -0.58 : 0.58;
         lightPositions[ix + s * 3] = x + forwardX * 2.4 + sideX * offset;
-        lightPositions[ix + s * 3 + 1] = 0.6 * car.scale;
+        lightPositions[ix + s * 3 + 1] = lightY;
         lightPositions[ix + s * 3 + 2] = z + forwardZ * 2.4 + sideZ * offset;
+      }
+
+      const upperSlot = car.upperIndex;
+      if (this.skyMode && upperSlot >= 0) {
+        const upperProgress = wrapProgress(car.progress - car.direction * SKY_UPPER_LAYER_BACK_OFFSET);
+        const upperX = car.axis === 'z' ? x : upperProgress;
+        const upperZ = car.axis === 'z' ? upperProgress : z;
+        const upperHover = hover + SKY_UPPER_LAYER_OFFSET
+          + Math.sin(elapsed * 1.35 + car.phase * 1.3) * SKY_HOVER_BOB * 0.5;
+        dummy.position.set(upperX, upperHover, upperZ);
+        dummy.rotation.set(
+          Math.sin(elapsed * 0.95 + car.phase * 0.8) * 0.02,
+          yaw,
+          Math.sin(elapsed * 1.2 + car.phase * 1.1) * 0.024,
+        );
+        dummy.scale.setScalar(car.scale);
+        dummy.updateMatrix();
+        this.upperBodyMesh.setMatrixAt(upperSlot, dummy.matrix);
+        this.upperCabinMesh.setMatrixAt(upperSlot, dummy.matrix);
+        this.upperHeadMesh.setMatrixAt(upperSlot, dummy.matrix);
+        this.upperTailMesh.setMatrixAt(upperSlot, dummy.matrix);
+        const upperLightY = upperHover + 0.6 * car.scale;
+        const uix = upperSlot * 6;
+        for (let s = 0; s < 2; s++) {
+          const offset = s === 0 ? -0.58 : 0.58;
+          upperLightPositions[uix + s * 3] = upperX + forwardX * 2.4 + sideX * offset;
+          upperLightPositions[uix + s * 3 + 1] = upperLightY;
+          upperLightPositions[uix + s * 3 + 2] = upperZ + forwardZ * 2.4 + sideZ * offset;
+        }
       }
 
       // The car body is axis aligned on this grid, so a slightly padded AABB is
@@ -557,10 +815,15 @@ export class Traffic {
       }
     }
 
-    for (const mesh of [this.bodyMesh, this.cabinMesh, this.wheelMesh, this.headMesh, this.tailMesh]) {
+    const meshesToUpdate = [this.bodyMesh, this.cabinMesh, this.wheelMesh, this.headMesh, this.tailMesh];
+    // Upper meshes are compactly indexed by car.upperIndex; unused capacity is
+    // excluded through InstancedMesh.count / geometry drawRange.
+    if (this.skyMode) meshesToUpdate.push(...this.upperMeshes);
+    for (const mesh of meshesToUpdate) {
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.lightPoints.geometry.attributes.position.needsUpdate = true;
+    if (this.skyMode) this.upperLightPoints.geometry.attributes.position.needsUpdate = true;
   }
 
   dispose() {

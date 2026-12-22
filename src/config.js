@@ -3,6 +3,7 @@ export const CITY = Object.freeze({
   ROAD_WIDTH: 13,
   BLOCK_SPAN: 31,
   SIDEWALK_HEIGHT: 0.18,
+  SKY_CROSSWALK_HEIGHT: 0.04,
   SIDEWALK_MARGIN: 3.2,
   BLOCK_COUNT: 5, // 5 blocks on each side of the central avenues
   WORLD_BOUND: 220,

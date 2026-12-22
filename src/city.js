@@ -69,6 +69,9 @@ export class ProceduralCity {
     this.flowers = [];
     this.awnings = [];
     this.animated = [];
+    this.skyMode = false;
+    this.crosswalkSolid = new Map();
+    this.crosswalks = [];
     this.spawn = { ...CITY.SPAWN, y: CITY.SIDEWALK_HEIGHT + CITY.EYE_HEIGHT };
 
     this._initBatches();
@@ -84,6 +87,8 @@ export class ProceduralCity {
     this._buildAtmosphere();
     this._buildFarSkyline();
     this._finalizeMeshes();
+    this._buildSkyCrosswalks();
+    this._buildIslandBases();
     this._findSpawn();
 
     this.environment = createEnvironmentTexture();
@@ -96,7 +101,8 @@ export class ProceduralCity {
       props: new MeshBatch(),
       sidewalk: new MeshBatch(),
       curb: new MeshBatch(),
-      markings: new MeshBatch(),
+      laneMarkings: new MeshBatch(),
+      zebraMarkings: new MeshBatch(),
       grass: new MeshBatch(),
       signs: new MeshBatch(),
       ground: new MeshBatch(),
@@ -173,6 +179,25 @@ export class ProceduralCity {
       vertexColors: true, roughness: 0.76, metalness: 0.02,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       envMapIntensity: 0.18,
+    });
+    this.skyCrosswalkMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff, roughness: 0.8, metalness: 0.02, envMapIntensity: 0.2,
+      transparent: true, depthWrite: false,
+    });
+    this.skyCrosswalkMaterial.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float instanceAlpha;\nvarying float vInstanceAlpha;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInstanceAlpha = instanceAlpha;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vInstanceAlpha;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vInstanceAlpha;');
+    };
+    this.skyCrosswalkMaterial.customProgramCacheKey = () => 'dusktown-sky-crosswalk-alpha';
+    this.skyCrosswalkLightMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffffff, toneMapped: false, fog: true,
+    });
+    this.islandBaseMaterial = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.95, metalness: 0.01, envMapIntensity: 0.12,
     });
     this.bulbMaterial = new THREE.MeshBasicMaterial({
       vertexColors: true, toneMapped: false, fog: true,
@@ -1134,10 +1159,10 @@ export class ProceduralCity {
       const road = line * CITY.BLOCK_PITCH;
       for (let d = -BOUND + 9; d <= BOUND - 9; d += 7.6) {
         if (!skipNearIntersection(d)) {
-          this.batches.markings.addWorldPlane(road, d, 0.14, dashLength, 0.014, yellow, 1);
+          this.batches.laneMarkings.addWorldPlane(road, d, 0.14, dashLength, 0.014, yellow, 1);
         }
         if (!skipNearIntersection(d)) {
-          this.batches.markings.addWorldPlane(d, road, dashLength, 0.14, 0.014, yellow, 1);
+          this.batches.laneMarkings.addWorldPlane(d, road, dashLength, 0.14, 0.014, yellow, 1);
         }
       }
     }
@@ -1150,13 +1175,13 @@ export class ProceduralCity {
         for (const signZ of [-1, 1]) {
           const z = cz + signZ * (HALF_ROAD + 1.8);
           for (let k = -4; k <= 4; k++) {
-            this.batches.markings.addWorldPlane(cx + k * 1.25, z, 0.58, 2.5, 0.015, white, 1);
+            this.batches.zebraMarkings.addWorldPlane(cx + k * 1.25, z, 0.58, 2.5, 0.015, white, 1);
           }
         }
         for (const signX of [-1, 1]) {
           const x = cx + signX * (HALF_ROAD + 1.8);
           for (let k = -4; k <= 4; k++) {
-            this.batches.markings.addWorldPlane(x, cz + k * 1.25, 2.5, 0.58, 0.015, white, 1);
+            this.batches.zebraMarkings.addWorldPlane(x, cz + k * 1.25, 2.5, 0.58, 0.015, white, 1);
           }
         }
       }
@@ -1401,12 +1426,282 @@ export class ProceduralCity {
     add(this.batches.sidewalk, this.sidewalkMaterial, { castShadow: false });
     add(this.batches.curb, this.curbMaterial, { castShadow: false });
     add(this.batches.grass, this.grassMaterial, { castShadow: false });
-    add(this.batches.markings, this.markingMaterial, { castShadow: false });
+    this.laneMarkingsMesh = add(this.batches.laneMarkings, this.markingMaterial, { castShadow: false });
+    this.zebraMarkingsMesh = add(this.batches.zebraMarkings, this.markingMaterial, { castShadow: false });
     add(this.batches.signs, this.signMaterial, { castShadow: false, receiveShadow: false });
     const ground = add(this.batches.ground, this.groundMaterial, { castShadow: false });
+    this.groundMesh = ground;
     if (ground) ground.renderOrder = -2;
     add(this.batches.bulbs, this.bulbMaterial, { castShadow: false, receiveShadow: false });
     add(this.batches.far, this.farMaterial, { castShadow: false, receiveShadow: false });
+  }
+
+  _buildSkyCrosswalks() {
+    const off = HALF_ROAD + 1.8;
+    const stripeCount = 9;
+    const list = [];
+    for (let ix = -CITY.BLOCK_COUNT + 1; ix <= CITY.BLOCK_COUNT - 1; ix++) {
+      for (let iz = -CITY.BLOCK_COUNT + 1; iz <= CITY.BLOCK_COUNT - 1; iz++) {
+        const cx = ix * CITY.BLOCK_PITCH;
+        const cz = iz * CITY.BLOCK_PITCH;
+        for (const signZ of [-1, 1]) {
+          list.push({ ix, iz, axis: 'z', cx, cz, x: cx, z: cz + signZ * off, baseX: cx, baseZ: cz + signZ * off });
+        }
+        for (const signX of [-1, 1]) {
+          list.push({ ix, iz, axis: 'x', cx, cz, x: cx + signX * off, z: cz, baseX: cx + signX * off, baseZ: cz });
+        }
+      }
+    }
+    const total = list.length * stripeCount;
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    const alphas = new Float32Array(total);
+    const alphaAttr = new THREE.InstancedBufferAttribute(alphas, 1);
+    alphaAttr.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('instanceAlpha', alphaAttr);
+    const mesh = new THREE.InstancedMesh(geometry, this.skyCrosswalkMaterial, total);
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.visible = false;
+    mesh.name = 'sky-crosswalks';
+    this.group.add(mesh);
+    this.skyCrosswalkMesh = mesh;
+    this._skyCrosswalkDummy = new THREE.Object3D();
+    this._skyZebraColor = new THREE.Color(0xf3ecdc);
+    this._skyCrosswalkAlphas = alphas;
+    this._skyCrosswalkAlphaAttr = alphaAttr;
+
+    const lightTotal = list.length * 2;
+    const lightGeometry = new THREE.BoxGeometry(1, 1, 1);
+    const lightMesh = new THREE.InstancedMesh(
+      lightGeometry, this.skyCrosswalkLightMaterial, lightTotal,
+    );
+    lightMesh.frustumCulled = false;
+    lightMesh.castShadow = false;
+    lightMesh.receiveShadow = false;
+    lightMesh.visible = false;
+    lightMesh.name = 'sky-crosswalk-lights';
+    this.group.add(lightMesh);
+    this.skyCrosswalkLightMesh = lightMesh;
+    this._skyCrosswalkLightDummy = new THREE.Object3D();
+    this._skyCrosswalkLightColors = {
+      green: new THREE.Color(0x37e283),
+      yellow: new THREE.Color(0xffc84a),
+      red: new THREE.Color(0xff5a4f),
+    };
+    this._skyCrosswalksByKey = new Map();
+
+    let cursor = 0;
+    let lightCursor = 0;
+    for (const cw of list) {
+      cw.stripes = [];
+      for (let k = -4; k <= 4; k++) {
+        cw.stripes.push({ index: cursor, k });
+        mesh.setColorAt(cursor, this._skyZebraColor);
+        cursor++;
+      }
+      cw.solid = false;
+      cw.blend = 0;
+      cw.lights = [];
+      cw.lightState = 'red';
+      const key = `${cw.ix},${cw.iz}:${cw.axis}`;
+      let group = this._skyCrosswalksByKey.get(key);
+      if (!group) {
+        group = [];
+        this._skyCrosswalksByKey.set(key, group);
+      }
+      group.push(cw);
+      const lightY = CITY.SIDEWALK_HEIGHT * 0.5;
+      const lightThickness = 0.035;
+      const lightHeight = 0.14;
+      const lightLength = 2.2;
+      const lightDummy = this._skyCrosswalkLightDummy;
+      for (const sign of [-1, 1]) {
+        if (cw.axis === 'z') {
+          lightDummy.position.set(cw.cx + sign * (HALF_ROAD - lightThickness / 2), lightY, cw.z);
+          lightDummy.scale.set(lightThickness, lightHeight, lightLength);
+        } else {
+          lightDummy.position.set(cw.x, lightY, cw.cz + sign * (HALF_ROAD - lightThickness / 2));
+          lightDummy.scale.set(lightLength, lightHeight, lightThickness);
+        }
+        lightDummy.rotation.set(0, 0, 0);
+        lightDummy.updateMatrix();
+        lightMesh.setMatrixAt(lightCursor, lightDummy.matrix);
+        lightMesh.setColorAt(lightCursor, this._skyCrosswalkLightColors.red);
+        cw.lights.push(lightCursor);
+        lightCursor++;
+      }
+      this.crosswalks.push(cw);
+    }
+    for (const cw of this.crosswalks) this._writeSkyCrosswalk(cw);
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    alphaAttr.needsUpdate = true;
+    lightMesh.instanceMatrix.needsUpdate = true;
+    if (lightMesh.instanceColor) lightMesh.instanceColor.needsUpdate = true;
+  }
+
+  _writeSkyCrosswalk(cw) {
+    const mesh = this.skyCrosswalkMesh;
+    if (!mesh) return;
+    const dummy = this._skyCrosswalkDummy;
+    const t = cw.blend;
+    const fade = t * t * (3 - 2 * t);
+    const spacing = 1.25;
+    const width = 0.58;
+    const depth = 2.5;
+    const thickness = 0.02;
+    const top = CITY.SKY_CROSSWALK_HEIGHT + 0.004;
+    const centerY = top - thickness / 2;
+    for (const stripe of cw.stripes) {
+      if (cw.axis === 'z') {
+        dummy.position.set(cw.x + stripe.k * spacing, centerY, cw.z);
+        dummy.scale.set(width, thickness, depth);
+      } else {
+        dummy.position.set(cw.x, centerY, cw.z + stripe.k * spacing);
+        dummy.scale.set(depth, thickness, width);
+      }
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(stripe.index, dummy.matrix);
+      this._skyCrosswalkAlphas[stripe.index] = fade;
+    }
+  }
+
+  _buildIslandBases() {
+    const batch = new MeshBatch();
+    const topHalf = CITY.BLOCK_SPAN / 2;
+    const bottomHalf = topHalf * 0.68;
+    const depth = 3.4;
+    const quadOut = (p0, p1, p2, p3, cTop, cBottom) => {
+      const ax = p1[0] - p0[0];
+      const ay = p1[1] - p0[1];
+      const az = p1[2] - p0[2];
+      const bx = p2[0] - p0[0];
+      const by = p2[1] - p0[1];
+      const bz = p2[2] - p0[2];
+      const nx = ay * bz - az * by;
+      const ny = az * bx - ax * bz;
+      const nz = ax * by - ay * bx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      const shade = (p) => (p[1] >= -1e-6 ? cTop : cBottom);
+      batch.quad(
+        p0, p1, p2, p3,
+        [nx / len, ny / len, nz / len],
+        [0, 0], [1, 0], [1, 1], [0, 1],
+        shade(p0), shade(p1), shade(p2), shade(p3),
+      );
+    };
+    for (let bx = -CITY.BLOCK_COUNT; bx < CITY.BLOCK_COUNT; bx++) {
+      for (let bz = -CITY.BLOCK_COUNT; bz < CITY.BLOCK_COUNT; bz++) {
+        const cx = (bx + 0.5) * CITY.BLOCK_PITCH;
+        const cz = (bz + 0.5) * CITY.BLOCK_PITCH;
+        const h = topHalf;
+        const b = bottomHalf;
+        const y0 = 0;
+        const y1 = -depth;
+        const tone = 0.92 + (((bx * 7 + bz * 13) & 7) / 7) * 0.12;
+        const cTop = [0.43 * tone, 0.39 * tone, 0.33 * tone];
+        const cBottom = [0.17 * tone, 0.155 * tone, 0.14 * tone];
+        // West (-X), east (+X), north (-Z), south (+Z); each wound
+        // counter-clockwise as seen from outside so the closed base is visible
+        // from every direction.
+        quadOut(
+          [cx - b, y1, cz - b], [cx - b, y1, cz + b],
+          [cx - h, y0, cz + h], [cx - h, y0, cz - h],
+          cTop, cBottom,
+        );
+        quadOut(
+          [cx + b, y1, cz + b], [cx + b, y1, cz - b],
+          [cx + h, y0, cz - h], [cx + h, y0, cz + h],
+          cTop, cBottom,
+        );
+        quadOut(
+          [cx + b, y1, cz - b], [cx - b, y1, cz - b],
+          [cx - h, y0, cz - h], [cx + h, y0, cz - h],
+          cTop, cBottom,
+        );
+        quadOut(
+          [cx - b, y1, cz + b], [cx + b, y1, cz + b],
+          [cx + h, y0, cz + h], [cx - h, y0, cz + h],
+          cTop, cBottom,
+        );
+        const bottomColor = [0.13 * tone, 0.12 * tone, 0.11 * tone];
+        batch.quad(
+          [cx - b, y1, cz + b], [cx - b, y1, cz - b],
+          [cx + b, y1, cz - b], [cx + b, y1, cz + b],
+          [0, -1, 0],
+          [0, 0], [1, 0], [1, 1], [0, 1],
+          bottomColor, bottomColor, bottomColor, bottomColor,
+        );
+      }
+    }
+    const mesh = makeMesh(batch, this.islandBaseMaterial, { castShadow: true, receiveShadow: true });
+    if (mesh) {
+      mesh.visible = false;
+      mesh.name = 'sky-island-bases';
+      this.group.add(mesh);
+    }
+    this.islandBaseMesh = mesh;
+  }
+
+  setSkyMode(enabled) {
+    const on = Boolean(enabled);
+    if (this.skyMode === on) return;
+    this.skyMode = on;
+    if (this.groundMesh) this.groundMesh.visible = !on;
+    if (this.laneMarkingsMesh) this.laneMarkingsMesh.visible = !on;
+    if (this.zebraMarkingsMesh) this.zebraMarkingsMesh.visible = !on;
+    if (this.skyCrosswalkMesh) this.skyCrosswalkMesh.visible = on;
+    if (this.skyCrosswalkLightMesh) this.skyCrosswalkLightMesh.visible = on;
+    if (this.islandBaseMesh) this.islandBaseMesh.visible = on;
+    for (const cw of this.crosswalks) {
+      if (!on) this.crosswalkSolid.set(`${cw.ix},${cw.iz}:${cw.axis}`, false);
+      cw.solid = false;
+      cw.blend = 0;
+      this._writeSkyCrosswalk(cw);
+    }
+    if (this.skyCrosswalkMesh) {
+      this.skyCrosswalkMesh.instanceMatrix.needsUpdate = true;
+      if (this.skyCrosswalkMesh.instanceColor) this.skyCrosswalkMesh.instanceColor.needsUpdate = true;
+      if (this._skyCrosswalkAlphaAttr) this._skyCrosswalkAlphaAttr.needsUpdate = true;
+    }
+  }
+
+  setCrosswalkSolid(ix, iz, axis, solid) {
+    const key = `${ix},${iz}:${axis}`;
+    const next = Boolean(solid);
+    if (this.crosswalkSolid.get(key) === next) return;
+    this.crosswalkSolid.set(key, next);
+    if (!this.skyMode) return;
+    for (const cw of this.crosswalks) {
+      if (cw.ix === ix && cw.iz === iz && cw.axis === axis) cw.solid = next;
+    }
+  }
+
+  isCrosswalkSolid(ix, iz, axis) {
+    return Boolean(this.crosswalkSolid.get(`${ix},${iz}:${axis}`));
+  }
+
+  setCrosswalkLight(ix, iz, axis, colorName) {
+    const mesh = this.skyCrosswalkLightMesh;
+    if (!mesh) return;
+    const palette = this._skyCrosswalkLightColors;
+    const color = palette && (palette[colorName] || palette.red);
+    if (!color) return;
+    const group = this._skyCrosswalksByKey?.get(`${ix},${iz}:${axis}`);
+    if (!group) return;
+    let changed = false;
+    for (const cw of group) {
+      if (cw.lightState === colorName) continue;
+      cw.lightState = colorName;
+      for (const index of cw.lights) {
+        mesh.setColorAt(index, color);
+        changed = true;
+      }
+    }
+    if (changed && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
   _findSpawn() {
@@ -1440,16 +1735,43 @@ export class ProceduralCity {
   surfaceInfoAt(x, z) {
     const kx = Math.floor(x / CITY.BLOCK_PITCH);
     const kz = Math.floor(z / CITY.BLOCK_PITCH);
-    if (kx < -CITY.BLOCK_COUNT || kx >= CITY.BLOCK_COUNT || kz < -CITY.BLOCK_COUNT || kz >= CITY.BLOCK_COUNT) {
-      return { height: 0, type: 'road' };
+    if (kx >= -CITY.BLOCK_COUNT && kx < CITY.BLOCK_COUNT && kz >= -CITY.BLOCK_COUNT && kz < CITY.BLOCK_COUNT) {
+      const cx = (kx + 0.5) * CITY.BLOCK_PITCH;
+      const cz = (kz + 0.5) * CITY.BLOCK_PITCH;
+      if (Math.abs(x - cx) <= HALF_BLOCK && Math.abs(z - cz) <= HALF_BLOCK) {
+        const park = kx === -1 && kz === 0;
+        return { height: CITY.SIDEWALK_HEIGHT, type: park ? 'park' : 'pavement' };
+      }
     }
-    const cx = (kx + 0.5) * CITY.BLOCK_PITCH;
-    const cz = (kz + 0.5) * CITY.BLOCK_PITCH;
-    if (Math.abs(x - cx) <= HALF_BLOCK && Math.abs(z - cz) <= HALF_BLOCK) {
-      const park = kx === -1 && kz === 0;
-      return { height: CITY.SIDEWALK_HEIGHT, type: park ? 'park' : 'pavement' };
+    if (this.skyMode) {
+      if (this._solidCrosswalkAt(x, z)) {
+        return { height: CITY.SKY_CROSSWALK_HEIGHT, type: 'crosswalk' };
+      }
+      return { height: null, type: 'void' };
     }
     return { height: 0, type: 'road' };
+  }
+
+  _solidCrosswalkAt(x, z) {
+    const ix = Math.round(x / CITY.BLOCK_PITCH);
+    const iz = Math.round(z / CITY.BLOCK_PITCH);
+    const minLine = -CITY.BLOCK_COUNT + 1;
+    const maxLine = CITY.BLOCK_COUNT - 1;
+    if (ix < minLine || ix > maxLine || iz < minLine || iz > maxLine) return false;
+    const cx = ix * CITY.BLOCK_PITCH;
+    const cz = iz * CITY.BLOCK_PITCH;
+    const off = HALF_ROAD + 1.8;
+    if (this.isCrosswalkSolid(ix, iz, 'z')) {
+      for (const sign of [-1, 1]) {
+        if (Math.abs(x - cx) <= HALF_ROAD && Math.abs(z - (cz + sign * off)) <= 1.25) return true;
+      }
+    }
+    if (this.isCrosswalkSolid(ix, iz, 'x')) {
+      for (const sign of [-1, 1]) {
+        if (Math.abs(x - (cx + sign * off)) <= 1.25 && Math.abs(z - cz) <= HALF_ROAD) return true;
+      }
+    }
+    return false;
   }
 
   nearestPlace(x, z) {
@@ -1466,6 +1788,24 @@ export class ProceduralCity {
 
   update(dt, elapsed) {
     for (const fn of this.animated) fn(dt, elapsed);
+    if (this.skyMode && this.skyCrosswalkMesh) {
+      let dirty = false;
+      for (const cw of this.crosswalks) {
+        const target = cw.solid ? 1 : 0;
+        if (cw.blend === target) continue;
+        if (target > cw.blend) {
+          cw.blend = Math.min(1, cw.blend + dt / 1.0);
+        } else {
+          cw.blend = Math.max(0, cw.blend - dt / 0.2);
+        }
+        this._writeSkyCrosswalk(cw);
+        dirty = true;
+      }
+      if (dirty) {
+        this.skyCrosswalkMesh.instanceMatrix.needsUpdate = true;
+        if (this._skyCrosswalkAlphaAttr) this._skyCrosswalkAlphaAttr.needsUpdate = true;
+      }
+    }
     if (this.dust) {
       this.dust.position.x = Math.sin(elapsed * 0.08) * 1.5;
       this.dust.position.y = Math.sin(elapsed * 0.16) * 0.35;

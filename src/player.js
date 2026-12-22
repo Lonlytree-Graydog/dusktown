@@ -20,6 +20,7 @@ const JUMP_BUFFER = 0.14;
 const PLAYER_RADIUS = 0.37;
 const STEP_HEIGHT = 0.5;
 const MOVING_CAR_SPEED = 0.35;
+const VOID_FALL_LIMIT = -8;
 const LOOK_SENSITIVITY = 0.003;
 const BASE_FOV = 67;
 const EYE_HEIGHT = CITY.EYE_HEIGHT;
@@ -35,21 +36,28 @@ const damp = (current, target, lambda, dt) => current + (target - current) * (1 
 const wrapAngle = (angle) => angle - TAU * Math.floor((angle + Math.PI) / TAU);
 
 export class Player {
-  constructor({ camera, city, audio, canvas, spawn, onImpact = null }) {
+  constructor({ camera, city, audio, canvas, spawn, onImpact = null, onVoidRespawn = null }) {
     this.camera = camera;
     this.city = city;
     this.audio = audio;
     this.canvas = canvas;
     this.spawn = spawn;
     this.onImpact = onImpact;
+    this.onVoidRespawn = onVoidRespawn;
     this.active = false;
     this.movementLocked = false;
     this.dynamicColliderGroups = [];
     this.previousContacts = new Set();
     this.knockbackTime = 0;
+    this.knockbackIgnore = null;
+    this.fellThisFrame = false;
+    this.overVoid = false;
+    this.voidRespawns = 0;
 
     const ground = city.surfaceHeightAt(spawn.x, spawn.z);
     this.pos = new THREE.Vector3(spawn.x, ground, spawn.z);
+    this.lastSafeX = spawn.x;
+    this.lastSafeZ = spawn.z;
     this.vel = new THREE.Vector3();
     this.onGround = true;
     this.groundY = ground;
@@ -96,6 +104,7 @@ export class Player {
     this.sprintSpeedMultiplier = 1;
     // Difficulty scales the base running cap before equipment bonuses apply.
     this.baseSpeedMultiplier = 1;
+    this.sprintLocked = false;
 
     this.camera.rotation.order = 'YXZ';
     this.camera.fov = BASE_FOV;
@@ -153,7 +162,15 @@ export class Player {
     this.baseSpeedMultiplier = Number.isFinite(next) && next > 0 ? next : 1;
   }
 
+  setSprintLocked(locked) {
+    const next = Boolean(locked);
+    if (this.sprintLocked === next) return;
+    this.sprintLocked = next;
+    if (next) this.touchSprintRamp = 0;
+  }
+
   get maxRunSpeed() {
+    if (this.sprintLocked) return WALK_SPEED;
     return RUN_SPEED * this.baseSpeedMultiplier * this.sprintSpeedMultiplier;
   }
 
@@ -226,7 +243,7 @@ export class Player {
       forward /= length;
     }
     const keySprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-    const sprint = keySprint || this.touchSprint;
+    const sprint = !this.sprintLocked && (keySprint || this.touchSprint);
     return { forward, strafe, sprint, keySprint, moving: length > 0.04 };
   }
 
@@ -260,6 +277,7 @@ export class Player {
       let overlapped = false;
       for (const group of this.dynamicColliderGroups) {
         for (const collider of group) {
+          if (collider === this.knockbackIgnore) continue;
           const x = this.pos.x;
           const z = this.pos.z;
           const leftEdge = collider.minX - r;
@@ -332,6 +350,7 @@ export class Player {
     for (let g = 0; g < this.dynamicColliderGroups.length; g++) {
       const group = this.dynamicColliderGroups[g];
       for (let i = 0; i < group.length; i++) {
+        if (group[i] === this.knockbackIgnore) continue;
         if (this._overlaps(group[i], x, z, r)) return true;
       }
     }
@@ -346,6 +365,7 @@ export class Player {
     }
     for (const group of this.dynamicColliderGroups) {
       for (const collider of group) {
+        if (collider === this.knockbackIgnore) continue;
         if (this._overlaps(collider, x, z, r)) contacts.add(collider);
       }
     }
@@ -390,6 +410,7 @@ export class Player {
       kind: chosen.kind,
       sprinting,
       collider: chosen,
+      afterVoidFall: this.fellThisFrame || this.overVoid,
     });
   }
 
@@ -397,12 +418,39 @@ export class Player {
     this.previousContacts.clear();
   }
 
+  _respawnFromVoid() {
+    let x = this.lastSafeX;
+    let z = this.lastSafeZ;
+    let height = this.city.surfaceHeightAt(x, z);
+    if (height == null) {
+      x = this.spawn.x;
+      z = this.spawn.z;
+      height = this.city.surfaceHeightAt(x, z);
+    }
+    if (height == null) height = 0;
+    this.pos.set(x, height, z);
+    this.vel.set(0, 0, 0);
+    this.onGround = true;
+    this.coyote = COYOTE_TIME;
+    this.airTime = 0;
+    this.knockbackTime = 0;
+    this.knockbackIgnore = null;
+    this.fellThisFrame = true;
+    this.overVoid = false;
+    this.cameraFeetY = height;
+    this.previousContacts.clear();
+    this.voidRespawns += 1;
+    this.onVoidRespawn?.();
+    this.syncCamera();
+  }
+
   /**
    * Launch the player away from a moving car. Input is ignored for a short
    * stagger while the existing horizontal velocity, gravity and collisions
-   * carry the body through the air.
+   * carry the body through the air. The hitting car itself is ignored for the
+   * stagger so its own collider does not cancel the forward momentum.
    */
-  applyKnockback({ dirX = 0, dirZ = 0, force = 12, lift = 6.4, stun = 0.9 } = {}) {
+  applyKnockback({ dirX = 0, dirZ = 0, force = 12, lift = 6.4, stun = 0.9, ignoreCollider = null } = {}) {
     const length = Math.hypot(dirX, dirZ);
     if (length > 1e-4) {
       dirX /= length;
@@ -419,6 +467,7 @@ export class Player {
     this.jumpBuffer = 0;
     this.airTime = 0;
     this.knockbackTime = Math.max(this.knockbackTime, stun);
+    this.knockbackIgnore = ignoreCollider;
     this.bobStrength *= 0.15;
     this.landKick = Math.max(this.landKick, 6.4);
     this.landShake = Math.max(this.landShake, 0.04);
@@ -467,6 +516,8 @@ export class Player {
 
   update(dt, elapsed) {
     dt = Math.min(dt, 1 / 30);
+    this.fellThisFrame = false;
+    this.overVoid = false;
     this._updateLook(dt);
     const contacts = new Set();
     // Cars and pedestrians have already advanced this frame. Separate from any
@@ -475,16 +526,25 @@ export class Player {
 
     const rawInput = this._input();
     const staggered = this.knockbackTime > 0;
-    if (staggered) this.knockbackTime = Math.max(0, this.knockbackTime - dt);
+    if (staggered) {
+      this.knockbackTime = Math.max(0, this.knockbackTime - dt);
+      if (this.knockbackTime === 0 && this.knockbackIgnore) {
+        const ignored = this.knockbackIgnore;
+        if (!this._overlaps(ignored, this.pos.x, this.pos.z, PLAYER_RADIUS)) {
+          this.knockbackIgnore = null;
+        }
+      }
+    }
     const input = staggered
       ? { forward: 0, strafe: 0, sprint: false, keySprint: false, moving: false }
       : rawInput;
     // Sprint wind-up (keyboard Shift and touch joystick alike): the target
     // speed climbs from WALK_SPEED to the top running speed over
-    // TOUCH_SPRINT_RAMP_SECONDS. Releasing sprint clears the ramp at once.
-    if (!input.sprint) {
+    // TOUCH_SPRINT_RAMP_SECONDS. Releasing sprint clears the ramp at once, but
+    // a knockback stagger must not erase an already-earned wind-up.
+    if (!rawInput.sprint) {
       this.touchSprintRamp = 0;
-    } else if (input.moving) {
+    } else if (rawInput.moving) {
       this.touchSprintRamp = Math.min(1, this.touchSprintRamp + dt / TOUCH_SPRINT_RAMP_SECONDS);
     }
     const forwardX = -Math.sin(this.yaw);
@@ -517,7 +577,7 @@ export class Player {
     if (staggered) {
       // Keep most of the launched momentum; ground friction slowly bleeds it
       // off so the arc reads as a hit rather than a teleport.
-      const drag = Math.exp(-1.35 * dt);
+      const drag = Math.exp(-0.9 * dt);
       this.vel.x *= drag;
       this.vel.z *= drag;
     } else {
@@ -546,7 +606,7 @@ export class Player {
     this.surfaceRoughness = surface.type === 'road' ? 0.62 : surface.type === 'park' ? 1.15 : 1;
 
     if (this.onGround && !this.jumpedThisFrame) {
-      if (surface.height >= this.pos.y - STEP_HEIGHT) {
+      if (surface.height != null && surface.height >= this.pos.y - STEP_HEIGHT) {
         this.pos.y = surface.height;
         this.vel.y = 0;
       } else {
@@ -560,7 +620,7 @@ export class Player {
       this.vel.y -= GRAVITY * dt;
       this.pos.y += this.vel.y * dt;
       const nowSurface = this.city.surfaceInfoAt(this.pos.x, this.pos.z);
-      if (this.pos.y <= nowSurface.height) {
+      if (nowSurface.height != null && this.pos.y <= nowSurface.height) {
         const impact = Math.max(0, -this.vel.y);
         this.pos.y = nowSurface.height;
         this.vel.y = 0;
@@ -571,7 +631,22 @@ export class Player {
       }
     }
 
-    this.groundY = this.city.surfaceHeightAt(this.pos.x, this.pos.z);
+    if (this.onGround && (surface.type === 'pavement' || surface.type === 'park')) {
+      this.lastSafeX = this.pos.x;
+      this.lastSafeZ = this.pos.z;
+    }
+
+    if (this.pos.y < VOID_FALL_LIMIT) {
+      this._respawnFromVoid();
+      this.currentSurface = 'pavement';
+      this.surfaceRoughness = 1;
+      this.overVoid = false;
+    } else {
+      this.overVoid = surface.height == null;
+    }
+
+    const groundHeight = this.city.surfaceHeightAt(this.pos.x, this.pos.z);
+    this.groundY = groundHeight == null ? -Infinity : groundHeight;
 
     const speed = Math.hypot(this.vel.x, this.vel.z);
     const speedRatio = clamp(speed / WALK_SPEED, 0, 1.6);
@@ -714,11 +789,22 @@ export class Player {
     }
     this.lookAccumX = 0;
     this.lookAccumY = 0;
-    this.pos.y = this.city.surfaceHeightAt(this.pos.x, this.pos.z);
+    let ground = this.city.surfaceHeightAt(this.pos.x, this.pos.z);
+    if (ground == null) {
+      this.pos.x = this.spawn.x;
+      this.pos.z = this.spawn.z;
+      ground = this.city.surfaceHeightAt(this.pos.x, this.pos.z);
+    }
+    this.pos.y = ground == null ? 0 : ground;
     this.vel.set(0, 0, 0);
     this.onGround = true;
     this.knockbackTime = 0;
+    this.knockbackIgnore = null;
+    this.fellThisFrame = false;
+    this.overVoid = false;
     this.previousContacts.clear();
+    this.lastSafeX = this.pos.x;
+    this.lastSafeZ = this.pos.z;
     this.cameraFeetY = this.pos.y;
     this.syncCamera();
   }
@@ -729,6 +815,8 @@ export class Player {
       yaw: this.yaw, pitch: this.pitch,
       speed: this.speed, onGround: this.onGround,
       bob: this.bobStrength, surface: this.currentSurface,
+      voidRespawns: this.voidRespawns,
+      lastSafeX: this.lastSafeX, lastSafeZ: this.lastSafeZ,
     };
   }
 

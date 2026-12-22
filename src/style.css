@@ -1260,6 +1260,12 @@ kbd {
   border-bottom: 1px solid rgba(241, 232, 215, 0.09);
   background: linear-gradient(180deg, rgba(22, 30, 25, 0.82), rgba(17, 24, 20, 0.6));
   box-shadow: 0 16px 22px -24px rgba(0, 0, 0, 0.9);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.spawn-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .spawn-tab {
@@ -2463,6 +2469,33 @@ kbd {
   font-family: var(--mono);
   font-size: 7px;
   letter-spacing: 0.1em;
+}
+
+.hud-speed {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  margin-left: 3px;
+  color: rgba(241, 232, 215, 0.5);
+  font-family: var(--mono);
+  font-style: normal;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+
+.hud-speed b {
+  min-width: 2.2ch;
+  color: rgba(241, 232, 215, 0.72);
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.hud-speed i {
+  font-size: 6.5px;
+  font-style: normal;
+  letter-spacing: 0.02em;
+  opacity: 0.55;
 }
 
 .hud-glyph {
@@ -7993,7 +8026,7 @@ body.is-portrait .rotate-gate {
 
 .coop-difficulty .difficulty-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .round-difficulty {
@@ -8022,6 +8055,7 @@ body.is-portrait .rotate-gate {
 
 .round-difficulty[data-difficulty="normal"] b { color: #9be3d8; }
 .round-difficulty[data-difficulty="hard"] b { color: #f0a58f; }
+.round-difficulty[data-difficulty="sky"] b { color: #b9d8ff; }
 
 @media (max-width: 700px) {
   .difficulty-option {
@@ -8068,7 +8102,7 @@ body.is-portrait .rotate-gate {
 
 .spawn-difficulty-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
   margin-top: 10px;
 }
@@ -8087,6 +8121,7 @@ body.is-portrait .rotate-gate {
 
 .spawn-diff-card[data-difficulty="normal"] { --diff-accent: #79d8cc; }
 .spawn-diff-card[data-difficulty="hard"] { --diff-accent: #f0a58f; }
+.spawn-diff-card[data-difficulty="sky"] { --diff-accent: #b9d8ff; }
 
 .spawn-diff-card::before {
   content: "";
@@ -8336,7 +8371,7 @@ body.is-portrait .rotate-gate {
   }
 
   #spawnInfo .spawn-difficulty-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
     margin-top: 5px;
   }

@@ -2,7 +2,7 @@
 
 > Open-source 3D browser scavenger-hunt game in a procedurally generated golden-hour city. Built with Three.js, Vite and Capacitor Android; solo and same-Wi-Fi co-op.
 
-DuskTown (Chinese name: 晚风小城; repository: `dusktown`) is a free, MIT-licensed browser game and Android app. Each round is a 10-minute hunt across 250 loot piles and 500 ground items, 24 safes, 30 small parcels, trash cans and manhole covers. Ten residents barter items, 30 vending machines trade unknown capsules, and the central fountain grants wish-based extra time. The game includes three difficulty levels, four functional tools, five equipment types (including the Compact Scanner), and a two-player co-op mode over the same Wi-Fi.
+DuskTown (Chinese name: 晚风小城; repository: `dusktown`) is a free, MIT-licensed browser game and Android app. Each round is a 10-minute hunt across 250 loot piles and 500 ground items, 24 safes, 30 small parcels, trash cans and manhole covers. Ten residents barter items, 30 vending machines trade unknown capsules, and the central fountain grants wish-based extra time. The game includes four difficulty levels, four functional tools, five equipment types (including the Compact Scanner), and a two-player co-op mode over the same Wi-Fi.
 
 ## Core Documentation
 
@@ -12,7 +12,7 @@ DuskTown (Chinese name: 晚风小城; repository: `dusktown`) is a free, MIT-lic
 
 ## Game Reference
 
-- [Game Difficulty](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#game-difficulty): Casual, Normal and Hard rules, movement and health caps, and score coefficients.
+- [Game Difficulty](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#game-difficulty): Casual, Normal, Hard and Sky rules, movement and health caps, and score coefficients.
 - [Controls](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#controls): Desktop keyboard and mouse controls, mobile landscape layout and touch interactions.
 - [Scavenger Round](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#scavenger-round): Items, Dusk Coin values, safes, parcels, manhole covers, trash cans, tools, five equipment types including the Compact Scanner, barter, vending machines, wishes and scoring.
 - [Co-op Mode](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#co-op-mode-same-wifi): Same-Wi-Fi two-player rooms, shared world, timer refunds and 0.6x team scoring.

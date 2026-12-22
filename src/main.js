@@ -37,6 +37,8 @@ const SPRINT_DAMAGE_MULTIPLIER = 2;
 const DAMAGE_COOLDOWN = 0.75;
 const SCANNER_REVEAL_SECONDS = 20;
 const CAR_HIT_DROP_COUNT = 5;
+const SKY_FALL_MAX_HEALTH_LOSS = 15;
+const SKY_LOW_MAX_HEALTH_THRESHOLD = 50;
 // Sprint breathing starts only after holding near-top running speed for
 // three full seconds; dipping below the speed ratio resets the hold timer.
 const SPRINT_BREATH_SPEED_RATIO = 0.97;
@@ -87,6 +89,7 @@ const dom = {
   seedLabel: $('seedLabel'),
   pauseSeed: $('pauseSeed'),
   hudSeed: $('hudSeed'),
+  hudSpeedValue: $('hudSpeedValue'),
   toast: $('toast'),
   joystick: $('joystick'),
   joystickKnob: $('joystickKnob'),
@@ -449,6 +452,8 @@ let equipSwapCandidate = null;
 let equipSwapPauseStartedAt = 0;
 let health = MAX_HEALTH;
 let maxHealth = MAX_HEALTH;
+let skyMaxHealthPenalty = 0;
+let lastHudSpeedText = '';
 let lastImpactTime = -Infinity;
 let damageFlashTimer = 0;
 const lookGuard = new LookGuard();
@@ -541,7 +546,19 @@ function setSoloDifficulty(id) {
 // Collectibles keeps the flags across layouts.
 function applyDifficultyEffects() {
   const def = activeDifficulty();
-  maxHealth = Math.max(1, Math.round(MAX_HEALTH * def.maxHealthMultiplier));
+  const skyMode = Boolean(def.skyWorld);
+  if (!skyMode) skyMaxHealthPenalty = 0;
+  maxHealth = Math.max(
+    0,
+    Math.round(MAX_HEALTH * def.maxHealthMultiplier) - (skyMode ? skyMaxHealthPenalty : 0),
+  );
+  if (city) city.setSkyMode(skyMode);
+  if (traffic) traffic.setSkyMode(skyMode);
+  if (sky) sky.setBelowSky(skyMode);
+  if (scene.background && scene.background.isColor) {
+    scene.background.set(skyMode ? 0x9fb7cf : PALETTE.fog);
+  }
+  if (scene.fog) scene.fog.color.set(skyMode ? 0xd9c6bd : 0xe7c4a1);
   if (treasure) {
     treasure.setDifficultyRules({
       allSafesNeedKey: def.allSafesNeedKey,
@@ -549,11 +566,22 @@ function applyDifficultyEffects() {
     });
   }
   if (player) {
+    const lowSkyHealth = skyMode && maxHealth < SKY_LOW_MAX_HEALTH_THRESHOLD;
     player.setBaseSpeedMultiplier(def.speedMultiplier);
+    player.setSprintLocked(lowSkyHealth);
     applyEquipmentEffects();
   }
   updateHealthHud();
   updateToolBar();
+}
+
+function updateHudSpeed() {
+  if (!dom.hudSpeedValue || !player) return;
+  const speed = Math.hypot(player.vel.x, player.vel.z);
+  const text = speed < 0.05 ? '0.0' : speed.toFixed(1);
+  if (text === lastHudSpeedText) return;
+  lastHudSpeedText = text;
+  dom.hudSpeedValue.textContent = text;
 }
 
 function formatRoundTime(value) {
@@ -1009,13 +1037,14 @@ function useToolById(toolId, target = null) {
 
 function updateHealthHud() {
   const value = Math.max(0, Math.round(health));
-  const max = Math.max(1, Math.round(maxHealth));
+  const max = Math.max(0, Math.round(maxHealth));
   dom.healthValue.textContent = String(value);
   if (dom.healthMax) dom.healthMax.textContent = `/${max}`;
-  dom.healthFill.style.width = `${Math.max(0, Math.min(100, (value / max) * 100))}%`;
+  const width = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+  dom.healthFill.style.width = `${width}%`;
   dom.healthBlock.setAttribute('aria-valuenow', String(value));
   dom.healthBlock.setAttribute('aria-valuemax', String(max));
-  dom.healthBlock.classList.toggle('is-low', value <= max * 0.3);
+  dom.healthBlock.classList.toggle('is-low', max > 0 && value <= max * 0.3);
 }
 
 function flashDamage() {
@@ -1030,7 +1059,7 @@ function flashDamage() {
   }, 280);
 }
 
-function handlePlayerImpact({ type, sprinting, collider }) {
+function handlePlayerImpact({ type, sprinting, collider, afterVoidFall = false }) {
   if (!gameActive || !roundStarted || roundEnded || bagOpen || health <= 0) return;
   // Wall time keeps the invulnerability window stable even if a frame stalls.
   const now = performance.now() / 1000;
@@ -1047,21 +1076,23 @@ function handlePlayerImpact({ type, sprinting, collider }) {
   audio.impact(type === 'car' ? 1 : 0.45);
 
   // Only a moving car (type 'car'; parked cars report as 'obstacle') shakes
-  // loose a handful of backpack items.
-  if (type === 'car') dropRandomBagItemsOnCarHit();
+  // loose a handful of backpack items. Sky difficulty disables car-hit drops
+  // entirely; other modes suppress them when a fall resolved in the same frame.
+  const skyMode = Boolean(activeDifficulty().skyWorld);
+  if (type === 'car' && !skyMode && !afterVoidFall) dropRandomBagItemsOnCarHit();
 
-  // A moving car physically launches the player. The direction blends the
-  // car's travel vector with the radial push away from its centre so glancing
-  // hits still throw the body clear.
+  // A moving car physically launches the player. The direction is dominated by
+  // the car's travel vector so the body carries forward with its momentum,
+  // with only a small radial nudge away from the car's centre.
   if (type === 'car' && collider) {
     const awayX = player.pos.x - (collider.x ?? player.pos.x);
     const awayZ = player.pos.z - (collider.z ?? player.pos.z);
     const awayLength = Math.hypot(awayX, awayZ);
-    let dirX = (collider.dirX ?? 0) * 0.9;
-    let dirZ = (collider.dirZ ?? 0) * 0.9;
+    let dirX = (collider.dirX ?? 0) * 1.5;
+    let dirZ = (collider.dirZ ?? 0) * 1.5;
     if (awayLength > 0.001) {
-      dirX += (awayX / awayLength) * 0.75;
-      dirZ += (awayZ / awayLength) * 0.75;
+      dirX += (awayX / awayLength) * 0.35;
+      dirZ += (awayZ / awayLength) * 0.35;
     }
     if (Math.hypot(dirX, dirZ) < 0.01) {
       dirX = Math.sin(player.yaw);
@@ -1074,16 +1105,49 @@ function handlePlayerImpact({ type, sprinting, collider }) {
       force: 7.2 + carSpeed * 1.05,
       lift: 5.7 + carSpeed * 0.22,
       stun: 0.95,
+      ignoreCollider: collider,
     });
   }
 
-  if (health <= 0) {
-    // Collapsing forfeits the collapser's takings, not just this pickup.
+  if (health <= 0) triggerPlayerCollapse();
+}
+
+function triggerPlayerCollapse() {
+  if (roundEnded) return;
+  // Collapsing forfeits the collapser's takings, not just this pickup.
+  health = 0;
+  if (treasure) {
     treasure.score = 0;
     updateRoundHud();
-    if (mp.active) reportCollapse();
-    else endRound('health');
   }
+  updateHealthHud();
+  if (mp.active) reportCollapse();
+  else endRound('health');
+}
+
+function handleVoidRespawn() {
+  if (!gameActive || !roundStarted || roundEnded) return;
+  const def = activeDifficulty();
+  if (!def.skyWorld) return;
+  const previousMaxHealth = maxHealth;
+  skyMaxHealthPenalty += SKY_FALL_MAX_HEALTH_LOSS;
+  applyDifficultyEffects();
+  if (health > maxHealth) health = Math.max(0, maxHealth);
+  updateHealthHud();
+  if (maxHealth <= 0) {
+    triggerPlayerCollapse();
+    return;
+  }
+  flashDamage();
+  audio.impact(0.6);
+  const sprintLockedNow = maxHealth < SKY_LOW_MAX_HEALTH_THRESHOLD;
+  const crossedLockThreshold = sprintLockedNow && previousMaxHealth >= SKY_LOW_MAX_HEALTH_THRESHOLD;
+  showToast(
+    crossedLockThreshold
+      ? `坠落惩罚 · 生命上限 -${SKY_FALL_MAX_HEALTH_LOSS}（${maxHealth}）· 无法冲刺`
+      : `坠落惩罚 · 生命上限 -${SKY_FALL_MAX_HEALTH_LOSS}（${maxHealth}）`,
+    3000,
+  );
 }
 
 function reportCollapse() {
@@ -1961,6 +2025,7 @@ function findDropSpot(extraDrops = []) {
     if (Math.abs(x) > 214 || Math.abs(z) > 214) return false;
     const surface = city.surfaceInfoAt(x, z);
     if (surface.height == null) return false;
+    if (surface.type === 'crosswalk') return false;
     if (!allowRoad && surface.type === 'road') return false;
     for (const collider of city.colliders) {
       if (x > collider.minX - 0.22 && x < collider.maxX + 0.22
@@ -1985,12 +2050,15 @@ function findDropSpot(extraDrops = []) {
     }
     return min;
   };
-  const makeSpot = (x, z, angle) => ({
-    x,
-    z,
-    y: city.surfaceHeightAt(x, z) + 0.02,
-    yaw: player.yaw + 0.6 + angle * 0.4,
-  });
+  const makeSpot = (x, z, angle) => {
+    const groundY = city.surfaceHeightAt(x, z);
+    return {
+      x,
+      z,
+      y: (groundY == null ? 0 : groundY) + 0.02,
+      yaw: player.yaw + 0.6 + angle * 0.4,
+    };
+  };
   // Scatter around the player: first look for pavement spots that leave room
   // for other drops, then relax onto the road / tighter gaps, and finally pick
   // whichever candidate is farthest from existing drops.
@@ -2009,8 +2077,8 @@ function findDropSpot(extraDrops = []) {
       }
     }
   }
-  let best = makeSpot(px, pz, 0);
-  let bestClearance = clearance(px, pz);
+  let best = null;
+  let bestClearance = -Infinity;
   for (const radius of radii) {
     for (const angle of angles) {
       const cos = Math.cos(angle);
@@ -2025,7 +2093,17 @@ function findDropSpot(extraDrops = []) {
       }
     }
   }
-  return best;
+  if (best) return best;
+  const safeX = Number.isFinite(player.lastSafeX) ? player.lastSafeX : city.spawn.x;
+  const safeZ = Number.isFinite(player.lastSafeZ) ? player.lastSafeZ : city.spawn.z;
+  if (valid(safeX, safeZ, true)) return makeSpot(safeX, safeZ, 0);
+  const spawnHeight = city.surfaceHeightAt(city.spawn.x, city.spawn.z);
+  return {
+    x: city.spawn.x,
+    z: city.spawn.z,
+    y: (spawnHeight == null ? 0 : spawnHeight) + 0.02,
+    yaw: player.yaw,
+  };
 }
 
 // A moving car knocks up to five random backpack trinkets loose. Each drop
@@ -2769,6 +2847,7 @@ function startRoundState(roundSeedOverride = null) {
   roundRemaining = ROUND_SECONDS;
   lastRoundSecond = -1;
   activeDifficultyId = normalizeDifficulty(mp.active ? coopDifficulty : soloDifficulty);
+  skyMaxHealthPenalty = 0;
   applyDifficultyEffects();
   health = maxHealth;
   lastImpactTime = -Infinity;
@@ -3134,13 +3213,19 @@ function renderResults(reason, mpEnd = null) {
   dom.resultTime.textContent = formatRoundTime(roundRemaining);
   dom.resultPercent.textContent = `${percent}%`;
   if (collapsed) {
-    dom.resultHint.textContent = casual
-      ? '生命不会恢复 · 靠近车流时别疾跑，静止的车同样会挡住去路'
-      : `${def.name}难度（得分系数 ×${coefText}）· 生命不会恢复 · 靠近车流时别疾跑，静止的车同样会挡住去路`;
+    dom.resultHint.textContent = def.skyWorld
+      ? `${def.name}难度（得分系数 ×${coefText}）· 坠落会扣除生命上限，上限降到 0 或以下即判负；生命不会恢复`
+      : casual
+        ? '生命不会恢复 · 靠近车流时别疾跑，静止的车同样会挡住去路'
+        : `${def.name}难度（得分系数 ×${coefText}）· 生命不会恢复 · 靠近车流时别疾跑，静止的车同样会挡住去路`;
   } else if (casual) {
     dom.resultHint.textContent = `背包只有 ${treasure.capacity} 格 · 保留哪些小物，决定了这趟晚风的估值`;
   } else {
-    const rules = def.id === 'hard' ? '移速上限 80% · 生命上限 50% · 急救包回血减半' : '保险箱需保密钥匙 · 井盖需撬棍';
+    const rules = def.id === 'hard'
+      ? '移速上限 80% · 生命上限 50% · 急救包回血减半'
+      : def.id === 'sky'
+        ? '车道悬空见天空 · 车辆悬浮无轮 · 斑马线可通行时淡入 · 坠落扣 15 生命上限 · 上限 <50 无法冲刺 · 上限 ≤0 判负 · 保险箱需保密钥匙 · 井盖需撬棍'
+        : '保险箱需保密钥匙 · 井盖需撬棍';
     dom.resultHint.textContent = `${def.name}难度 · ${rules} · 最终得分 = 总估值 ${formatValue(rawScore)} × ${coefText} = ${formatFinalScore(finalScore)}，评级按最终得分分档`;
   }
   resetReplayButton();
@@ -4953,9 +5038,9 @@ function moveJoystickFromBase(clientX, clientY) {
   }
   dom.joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   const ratio = Math.min(1, length / limit);
-  const sprint = joystickSprinting
+  const sprint = !player?.sprintLocked && (joystickSprinting
     ? ratio >= JOYSTICK_SPRINT_RELEASE_RATIO
-    : ratio >= JOYSTICK_SPRINT_RATIO;
+    : ratio >= JOYSTICK_SPRINT_RATIO);
   if (sprint !== joystickSprinting) {
     joystickSprinting = sprint;
     lastSprintCharge = -1;
@@ -5113,11 +5198,13 @@ function animate(now = performance.now()) {
   if (gameplay) {
     player.setDynamicColliders(traffic?.colliders, pedestrians?.colliders);
     player.update(dt, elapsedTime);
+    updateHudSpeed();
     // Layer the breathing loop over footsteps only after the player has held
     // near-top running speed (97% of the current max, shoes included) for
     // three full seconds. Slowing below the ratio, stopping or getting staggered
     // resets the hold timer and fades the loop out.
     const atTopSpeed = !player.movementLocked
+      && !player.sprintLocked
       && player.knockbackTime <= 0
       && player.speed >= player.maxRunSpeed * SPRINT_BREATH_SPEED_RATIO;
     if (atTopSpeed) {
@@ -5214,8 +5301,9 @@ async function boot() {
     canvas: renderer.domElement,
     spawn: city.spawn,
     onImpact: handlePlayerImpact,
+    onVoidRespawn: handleVoidRespawn,
   });
-  traffic = new Traffic({ scene, seed });
+  traffic = new Traffic({ scene, seed, city, player });
   pedestrians = new Pedestrians({ scene, seed, traffic });
   // Vending machines are static street furniture: place them before the
   // per-round loot so safes, parcels, covers and piles all spawn around them.
@@ -5319,6 +5407,8 @@ async function boot() {
         firstAidHeal: firstAidHealAmount(),
         allSafesNeedKey: def.allSafesNeedKey,
         manholesNeedCrowbar: def.manholesNeedCrowbar,
+        skyWorld: Boolean(def.skyWorld),
+        maxHealthPenalty: skyMaxHealthPenalty,
         solo: soloDifficulty,
         coop: coopDifficulty,
         active: activeDifficultyId,
@@ -5326,6 +5416,7 @@ async function boot() {
         maxRunSpeed: player?.maxRunSpeed,
         baseSpeedMultiplier: player?.baseSpeedMultiplier,
         sprintSpeedMultiplier: player?.sprintSpeedMultiplier,
+        sprintLocked: Boolean(player?.sprintLocked),
       };
     },
     get difficulties() { return DIFFICULTY_ORDER.map((id) => ({ ...DIFFICULTIES[id] })); },

@@ -118,6 +118,7 @@ const DIFFICULTY_CONTAINER_RULES = Object.freeze({
   casual: '仅藏有黄金项链的保险箱需要保密钥匙；井盖可按 <kbd>E</kbd> 读秒撬开，撬棍可直接打开',
   normal: '全部保险箱必须用 <b>保密钥匙</b> 打开；全部井盖必须用 <b>撬棍</b> 打开；小包裹、垃圾桶正常读秒',
   hard: '与正常难度一致：全部保险箱需 <b>保密钥匙</b>，全部井盖需 <b>撬棍</b>',
+  sky: '与正常难度一致：全部保险箱需 <b>保密钥匙</b>，全部井盖需 <b>撬棍</b>；车道悬空见天空，车辆悬浮无轮（约半数车辆上方约 5.5 米处还会按概率叠加另一辆不同配色、相对向后错开约 4 米的悬浮车）；路口斑马线按固定周期交替，绿灯 17 秒与黄灯 1 秒（最后 1 秒提醒）期间显示并可在脚下隐形踏板行走，红灯期间消失并淡出，两端短灯带同步显示绿 / 黄 / 红；NPC 上斑马线前会计算剩余时间是否足够走到对面，不够就在路缘等待下一轮，玩家不会获得延长，停留超过存在时间会随斑马线消失坠落；被车撞不会掉落背包物品（仍会受伤并被击退）；每次坠入空车道扣除 15 点生命上限（当前生命同步压到新上限），生命上限低于 50 时无法冲刺（仍可正常步行），生命上限降到 0 或以下立即按生命归零判负',
 });
 
 function renderDifficultyHelp() {
@@ -161,20 +162,28 @@ function renderDifficultyHelp() {
     </div>`;
 }
 
+function renderDifficultyTab() {
+  return `
+    <p class="spawn-hub-lede">
+      四档难度并列选择：容器规则、移速与生命上限、得分系数，以及天空难度的浮空城市与坠落惩罚见下方卡片。
+      <span class="spawn-inline-note">单人难度在首页选择，双人难度由房主在准备界面确定并同步给队友。</span>
+    </p>
+    ${renderDifficultyHelp()}`;
+}
+
 function renderOverview({ treasure, totalContainers, vendingCount, wishMaxMinutes }) {
   return `
     <p class="spawn-hub-lede">
-      这里汇总了本作的玩法规则、三档难度与当前生成表。城市布局由种子决定；每局开始时，小物、容器内容和交换报价都会重新洗牌。
-      先看难度与这一页的四步玩法，知道该把时间花在哪里。
+      这里汇总了本作的玩法规则与当前生成表；四档难度的详细规则请查看「难度」栏。城市布局由种子决定；每局开始时，小物、容器内容和交换报价都会重新洗牌。
+      先看这一页的四步玩法，知道该把时间花在哪里。
     </p>
-    ${renderDifficultyHelp()}
-    <div class="spawn-subhead">
+    <div class="spawn-subhead spawn-subhead--first">
       <h4>一局怎么玩 <small>HOW TO PLAY</small></h4>
       <span>搜索、开启、交换与许愿共用一份 10:00 倒计时</span>
     </div>
     <div class="spawn-steps">
       ${renderStep('01', '低头找', 'GROUND', `全城有 <b>${formatCount(treasure.groundItemCount)}</b> 件地面小物，分成 <b>${treasure.pileCount}</b> 个堆位，每堆 2 件。树根、长椅、花池和街角都比路中央更容易有东西。`)}
-      ${renderStep('02', '动手开', 'CONTAINERS', `保险箱、小包裹、垃圾桶、井盖共 <b>${formatCount(totalContainers)}</b> 处。休闲难度下走近按 <kbd>E</kbd> 原地等待；正常 / 困难难度下保险箱必须用保密钥匙、井盖必须用撬棍。等待期间电脑端可按 <kbd>X</kbd> 取消，手机端长按读秒弹窗 2 秒可取消并清零已读秒数。万能开锁器让需要等待的开启缩短 ${Math.round(EQUIP_TYPES.lockpick.unlockSpeedup * 100)}%。小型扫描仪只由小包裹 ${formatPercent(SPAWN_RULES.packageScannerChance, 1)} 概率产出，装备后准星对准约 ${SPAWN_RULES.scannerRange} 米内未开启的保险箱，会显示箱内物品约值（保留 ${SPAWN_RULES.scannerSignificantDigits} 位有效数字）。`)}
+      ${renderStep('02', '动手开', 'CONTAINERS', `保险箱、小包裹、垃圾桶、井盖共 <b>${formatCount(totalContainers)}</b> 处。休闲难度下走近按 <kbd>E</kbd> 原地等待；正常 / 困难 / 天空难度下保险箱必须用保密钥匙、井盖必须用撬棍。等待期间电脑端可按 <kbd>X</kbd> 取消，手机端长按读秒弹窗 2 秒可取消并清零已读秒数。万能开锁器让需要等待的开启缩短 ${Math.round(EQUIP_TYPES.lockpick.unlockSpeedup * 100)}%。小型扫描仪只由小包裹 ${formatPercent(SPAWN_RULES.packageScannerChance, 1)} 概率产出，装备后准星对准约 ${SPAWN_RULES.scannerRange} 米内未开启的保险箱，会显示箱内物品约值（保留 ${SPAWN_RULES.scannerSignificantDigits} 位有效数字）。`)}
       ${renderStep('03', '换一换', 'BARTER', `<b>${TRADE_RULES.npcCount}</b> 位带「!」的居民每人每局收一次，<b>${vendingCount}</b> 台贴墙售卖机中价值差 ≤ ${VENDING_RULES.singleTradeValueGap} 的不限次数、超过 ${VENDING_RULES.singleTradeValueGap} 的只能换 1 次。双方都不按价值报价：可能赚，也可能亏。`)}
       ${renderStep('04', '许个愿', 'WISH', `公园中央水池每局最多投 <b>${WISH_RULES.limit}</b> 次，合计最多延长 <b>+${WISH_RULES.maxExtension} 秒</b>（${wishMaxMinutes} 分钟）。`)}
     </div>
@@ -437,8 +446,9 @@ function renderSpawnInfo({
       })}
     </div>
 
-    <div class="spawn-tabs" role="tablist" aria-label="生成说明分类">
+    <div class="spawn-tabs" role="tablist" aria-label="帮助分类">
       <button id="spawnTabOverview" class="spawn-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="spawnPanelOverview" data-spawn-tab="overview" tabindex="0"><span>总览</span><small>OVERVIEW</small></button>
+      <button id="spawnTabDifficulty" class="spawn-tab" type="button" role="tab" aria-selected="false" aria-controls="spawnPanelDifficulty" data-spawn-tab="difficulty" tabindex="-1"><span>难度</span><small>DIFFICULTY</small></button>
       <button id="spawnTabLoot" class="spawn-tab" type="button" role="tab" aria-selected="false" aria-controls="spawnPanelLoot" data-spawn-tab="loot" tabindex="-1"><span>小物生成</span><small>LOOT</small></button>
       <button id="spawnTabContainers" class="spawn-tab" type="button" role="tab" aria-selected="false" aria-controls="spawnPanelContainers" data-spawn-tab="containers" tabindex="-1"><span>可开启物</span><small>CONTAINERS</small></button>
       <button id="spawnTabTrade" class="spawn-tab" type="button" role="tab" aria-selected="false" aria-controls="spawnPanelTrade" data-spawn-tab="trade" tabindex="-1"><span>交换与许愿</span><small>TRADE</small></button>
@@ -447,6 +457,9 @@ function renderSpawnInfo({
     <div class="spawn-panels">
       <section id="spawnPanelOverview" class="spawn-panel" role="tabpanel" aria-labelledby="spawnTabOverview" data-spawn-panel="overview">
         ${renderOverview({ treasure, totalContainers, vendingCount, wishMaxMinutes })}
+      </section>
+      <section id="spawnPanelDifficulty" class="spawn-panel" role="tabpanel" aria-labelledby="spawnTabDifficulty" data-spawn-panel="difficulty" hidden>
+        ${renderDifficultyTab()}
       </section>
       <section id="spawnPanelLoot" class="spawn-panel" role="tabpanel" aria-labelledby="spawnTabLoot" data-spawn-panel="loot" hidden>
         ${renderLootTab({ treasure, trinkets, tools, equips, poolSize, trinketCount, toolCount, equipCount, minTrinketChance, maxTrinketChance, chanceFloor })}
