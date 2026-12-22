@@ -202,6 +202,7 @@ const dom = {
   resultHint: $('resultHint'),
   replayBtn: $('replayBtn'),
   resultsNewCityBtn: $('resultsNewCityBtn'),
+  resultsExitBtn: $('resultsExitBtn'),
   openCoopBtn: $('openCoopBtn'),
   coopLobby: $('coopLobby'),
   coopCloseBtn: $('coopCloseBtn'),
@@ -3099,6 +3100,7 @@ function renderResults(reason, mpEnd = null) {
     } else {
       resetReplayButton();
     }
+    if (dom.resultsExitBtn) dom.resultsExitBtn.hidden = true;
     dom.results.hidden = false;
     return;
   }
@@ -3142,6 +3144,7 @@ function renderResults(reason, mpEnd = null) {
     dom.resultHint.textContent = `${def.name}难度 · ${rules} · 最终得分 = 总估值 ${formatValue(rawScore)} × ${coefText} = ${formatFinalScore(finalScore)}，评级按最终得分分档`;
   }
   resetReplayButton();
+  if (dom.resultsExitBtn) dom.resultsExitBtn.hidden = false;
   dom.results.hidden = false;
 }
 
@@ -4602,6 +4605,10 @@ if (dom.toolList) {
 }
 dom.replayBtn.addEventListener('click', restartRound);
 dom.resultsNewCityBtn.addEventListener('click', newCity);
+dom.resultsExitBtn?.addEventListener('click', () => {
+  audio.uiClick();
+  exitToMainMenu();
+});
 dom.soloDifficultyOptions?.addEventListener('click', (event) => {
   const button = event.target.closest('[data-difficulty]');
   if (!button) return;

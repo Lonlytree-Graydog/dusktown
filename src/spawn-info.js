@@ -116,7 +116,7 @@ const TRINKET_BANDS = Object.freeze([
 
 const DIFFICULTY_CONTAINER_RULES = Object.freeze({
   casual: '仅藏有黄金项链的保险箱需要保密钥匙；井盖可按 <kbd>E</kbd> 读秒撬开，撬棍可直接打开',
-  normal: '全部保险箱必须用 <b>保密钥匙</b> 打开；全部井盖必须用 <b>撬棍</b> 打开；小包裹、垃圾桶不变',
+  normal: '全部保险箱必须用 <b>保密钥匙</b> 打开；全部井盖必须用 <b>撬棍</b> 打开；小包裹、垃圾桶正常读秒',
   hard: '与正常难度一致：全部保险箱需 <b>保密钥匙</b>，全部井盖需 <b>撬棍</b>',
 });
 
@@ -157,7 +157,7 @@ function renderDifficultyHelp() {
     <div class="spawn-difficulty-grid">${cards}</div>
     <div class="spawn-callout spawn-diff-callout">
       <span class="spawn-callout-mark" aria-hidden="true">↗</span>
-      <p><b>结算与评级：</b>单人的最终得分 = 本局总估值 × 得分系数；双人的最终得分 = 两人得分之和 × 0.6 × 得分系数（两人各自得分仍显示背包原始估值）。D / C / B / A / S 的分档阈值与称号<b>不随难度变化</b>，按乘系数后的最终得分判定；生命归零仍为 F 级；得分率口径不变。难度在组队大厅的准备界面由房主（玩家 1）确定，回合开始后不可更改。</p>
+      <p><b>结算与评级：</b>单人的最终得分 = 本局总估值 × 得分系数；双人的最终得分 = 两人得分之和 × 0.6 × 得分系数（两人各自得分显示背包原始估值）。D / C / B / A / S 的分档阈值与称号<b>不随难度变化</b>，按乘系数后的最终得分判定；生命归零为 F 级；得分率按同一口径计算。难度在组队大厅的准备界面由房主（玩家 1）确定，回合开始后不可更改。单人结算页提供“退出到主界面”按钮。</p>
     </div>`;
 }
 
@@ -174,7 +174,7 @@ function renderOverview({ treasure, totalContainers, vendingCount, wishMaxMinute
     </div>
     <div class="spawn-steps">
       ${renderStep('01', '低头找', 'GROUND', `全城有 <b>${formatCount(treasure.groundItemCount)}</b> 件地面小物，分成 <b>${treasure.pileCount}</b> 个堆位，每堆 2 件。树根、长椅、花池和街角都比路中央更容易有东西。`)}
-      ${renderStep('02', '动手开', 'CONTAINERS', `保险箱、小包裹、垃圾桶、井盖共 <b>${formatCount(totalContainers)}</b> 处。休闲难度下走近按 <kbd>E</kbd> 原地等待；正常 / 困难难度下保险箱必须用保密钥匙、井盖必须用撬棍。等待期间电脑端可按 <kbd>X</kbd> 取消，手机端长按读秒弹窗 2 秒可取消并清零已读秒数。万能开锁器让需要等待的开启缩短 ${Math.round(EQUIP_TYPES.lockpick.unlockSpeedup * 100)}%。`)}
+      ${renderStep('02', '动手开', 'CONTAINERS', `保险箱、小包裹、垃圾桶、井盖共 <b>${formatCount(totalContainers)}</b> 处。休闲难度下走近按 <kbd>E</kbd> 原地等待；正常 / 困难难度下保险箱必须用保密钥匙、井盖必须用撬棍。等待期间电脑端可按 <kbd>X</kbd> 取消，手机端长按读秒弹窗 2 秒可取消并清零已读秒数。万能开锁器让需要等待的开启缩短 ${Math.round(EQUIP_TYPES.lockpick.unlockSpeedup * 100)}%。小型扫描仪只由小包裹 ${formatPercent(SPAWN_RULES.packageScannerChance, 1)} 概率产出，装备后准星对准约 ${SPAWN_RULES.scannerRange} 米内未开启的保险箱，会显示箱内物品约值（保留 ${SPAWN_RULES.scannerSignificantDigits} 位有效数字）。`)}
       ${renderStep('03', '换一换', 'BARTER', `<b>${TRADE_RULES.npcCount}</b> 位带「!」的居民每人每局收一次，<b>${vendingCount}</b> 台贴墙售卖机中价值差 ≤ ${VENDING_RULES.singleTradeValueGap} 的不限次数、超过 ${VENDING_RULES.singleTradeValueGap} 的只能换 1 次。双方都不按价值报价：可能赚，也可能亏。`)}
       ${renderStep('04', '许个愿', 'WISH', `公园中央水池每局最多投 <b>${WISH_RULES.limit}</b> 次，合计最多延长 <b>+${WISH_RULES.maxExtension} 秒</b>（${wishMaxMinutes} 分钟）。`)}
     </div>
@@ -185,6 +185,7 @@ function renderOverview({ treasure, totalContainers, vendingCount, wishMaxMinute
     <div class="spawn-tipbar">
       <span>背包 <b>${SPAWN_RULES.bagCapacity}</b> 格</span>
       <span>装备栏 <b>${EQUIP_SLOTS}</b> 格 · 小侧包 +${EQUIP_TYPES.sideBag.bagBonus} 格（最高 ${SPAWN_RULES.bagCapacity + EQUIP_TYPES.sideBag.bagBonus} 格）</span>
+      <span>小型扫描仪：小包裹 ${formatPercent(SPAWN_RULES.packageScannerChance, 1)} · 准星对准保险箱显示约值（${SPAWN_RULES.scannerSignificantDigits} 位有效数字）</span>
       <span>换回物计入估值，不计入“全部找齐”</span>
       <span>交谈、开包与提交时暂停计时</span>
     </div>`;
