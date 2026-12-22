@@ -1,0 +1,20 @@
+{
+  "name": "晚风小城 · DUSKTOWN",
+  "short_name": "晚风小城",
+  "description": "一座在浏览器中程序化生长、可以自由漫步与寻物的金色时刻城市。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#121814",
+  "theme_color": "#161b19",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

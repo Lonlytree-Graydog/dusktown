@@ -1,0 +1,29 @@
+include ':app'
+
+apply from: 'capacitor.settings.gradle'
+
+// The Node.js plugin builds native code with CMake/NDK, and the Android
+// toolchain cannot handle non-ASCII source paths on Windows. Mirror the
+// plugin sources into an ASCII-only directory and build the module there.
+def nodePluginPackage = new File(settingsDir, '../node_modules/@capawesome/capacitor-nodejs')
+def asciiRoot = gradle.gradleUserHomeDir
+if (asciiRoot.absolutePath.find(/[^\x00-\x7F]/)) {
+    asciiRoot = new File(System.getProperty('java.io.tmpdir'))
+}
+def nodePluginMirror = new File(asciiRoot, 'dusktown-android/native/capawesome-capacitor-nodejs')
+
+def mirrorSource
+mirrorSource = { File from, File to ->
+    if (!from.exists()) return
+    if (from.isDirectory()) {
+        if (from.name == '.cxx' || from.name == 'build') return
+        to.mkdirs()
+        from.eachFile { child -> mirrorSource(child, new File(to, child.name)) }
+    } else {
+        to.parentFile.mkdirs()
+        to.bytes = from.bytes
+    }
+}
+mirrorSource(new File(nodePluginPackage, 'android'), new File(nodePluginMirror, 'android'))
+mirrorSource(new File(nodePluginPackage, 'ios'), new File(nodePluginMirror, 'ios'))
+project(':capawesome-capacitor-nodejs').projectDir = new File(nodePluginMirror, 'android')

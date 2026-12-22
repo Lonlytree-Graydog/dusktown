@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#161b19" />
+    <meta name="screen-orientation" content="landscape" />
+    <meta name="x5-orientation" content="landscape" />
+    <meta name="x5-fullscreen" content="true" />
+    <meta name="full-screen" content="yes" />
+    <meta name="browsermode" content="application" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta
+      name="description"
+      content="晚风小城：一座在浏览器中程序化生长、可以自由漫步与跳跃的金色时刻城市。"
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>晚风小城 · DUSKTOWN</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231b2521'/%3E%3Ccircle cx='32' cy='32' r='12' fill='%23e8a160'/%3E%3Cpath d='M16 48h32' stroke='%23f2e6d2' stroke-width='2'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <main id="app">
+      <div id="world" aria-hidden="true"></div>
+      <div class="vignette" aria-hidden="true"></div>
+      <div class="damage-vignette" id="damageVignette" aria-hidden="true"></div>
+      <div class="grain" aria-hidden="true"></div>
+
+      <section id="loading" class="loading" aria-live="polite">
+        <div class="loader-mark"><span></span></div>
+        <p>正在生长一条街道</p>
+        <div class="loader-line"><span></span></div>
+        <small>GENERATING DUSKTOWN</small>
+      </section>
+
+      <section id="intro" class="screen intro" aria-labelledby="introTitle">
+        <div class="intro-wash" aria-hidden="true"></div>
+        <header class="site-head">
+          <div class="wordmark">
+            <span class="wordmark-glyph">晚</span>
+            <span class="wordmark-text">晚风小城<small>DUSKTOWN</small></span>
+          </div>
+          <div class="site-tools">
+            <div class="site-meta">
+              <span class="meta-label">城市种子</span>
+              <span id="seedLabel" class="mono">—</span>
+              <span class="meta-divider"></span>
+              <span class="mono">17:46</span>
+              <span class="meta-dot"></span>
+              <span>晴</span>
+            </div>
+            <button
+              id="spawnInfoBtn"
+              class="spawn-info-btn"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="spawnInfo"
+              aria-label="打开帮助：玩法、难度与生成表"
+              title="帮助：玩法、难度与生成表"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M9.4 9.4a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 1.9" />
+                <circle cx="12" cy="17.1" r=".9" fill="currentColor" stroke="none" />
+              </svg>
+              <span class="spawn-info-btn-label">帮助</span>
+            </button>
+            <button
+              id="soundLabBtn"
+              class="spawn-info-btn"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="soundLab"
+              aria-label="打开音效设置与试听"
+              title="音效设置与试听"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z" />
+                <path d="M15.4 9.1a4 4 0 0 1 0 5.8M17.9 6.6a7.5 7.5 0 0 1 0 10.8" />
+              </svg>
+              <span class="spawn-info-btn-label">音效设置</span>
+            </button>
+          </div>
+        </header>
+
+        <div
+          id="spawnInfo"
+          class="spawn-info"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="spawnInfoTitle"
+          hidden
+        >
+          <button
+            id="spawnInfoBackdrop"
+            class="spawn-info-backdrop"
+            type="button"
+            tabindex="-1"
+            aria-label="关闭帮助"
+          ></button>
+          <div class="spawn-info-card">
+            <header class="spawn-info-head">
+              <div>
+                <p class="kicker">HELP / 玩法帮助</p>
+                <h2 id="spawnInfoTitle">晚风小城 · 帮助</h2>
+                <p class="spawn-info-sub">难度、玩法与生成表 · 每局重新洗牌</p>
+              </div>
+              <button id="spawnInfoClose" class="spawn-info-close" type="button" aria-label="关闭帮助">×</button>
+            </header>
+            <div class="spawn-info-body" id="spawnInfoBody"></div>
+          </div>
+        </div>
+
+        <div
+          id="soundLab"
+          class="spawn-info sound-lab"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="soundLabTitle"
+          hidden
+        >
+          <button
+            id="soundLabBackdrop"
+            class="spawn-info-backdrop"
+            type="button"
+            tabindex="-1"
+            aria-label="关闭音效设置"
+          ></button>
+          <div class="spawn-info-card sound-lab-card">
+            <header class="spawn-info-head">
+              <div>
+                <p class="kicker">SOUND LAB / 音效</p>
+                <h2 id="soundLabTitle">音效设置与试听</h2>
+                <p class="spawn-info-sub">调整全部音效的音量 · 点按下方的按钮逐一试听</p>
+              </div>
+              <button id="soundLabClose" class="spawn-info-close" type="button" aria-label="关闭音效设置">×</button>
+            </header>
+            <div class="spawn-info-body sound-lab-body">
+              <div class="sound-lab-volume">
+                <label for="sfxVolume">音效音量</label>
+                <input id="sfxVolume" type="range" min="0" max="100" step="1" value="100" aria-label="音效音量" />
+                <output id="sfxVolumeValue" for="sfxVolume">100%</output>
+                <button id="soundLabMute" class="sound-lab-mute" type="button" aria-pressed="false">静音</button>
+              </div>
+              <div class="sound-lab-groups">
+                <section class="sound-lab-group">
+                  <h3>容器打开的那一下</h3>
+                  <div class="sound-lab-grid">
+                    <button type="button" data-preview="open:safe">保险箱打开</button>
+                    <button type="button" data-preview="open:manhole">井盖打开</button>
+                    <button type="button" data-preview="open:package">小包裹打开</button>
+                    <button type="button" data-preview="open:trash-can">垃圾桶打开</button>
+                  </div>
+                </section>
+                <section class="sound-lab-group">
+                  <h3>开启过程中（循环试听约 3 秒）</h3>
+                  <div class="sound-lab-grid">
+                    <button type="button" data-preview="work:safe">保险箱开锁</button>
+                    <button type="button" data-preview="work:manhole">井盖撬开</button>
+                    <button type="button" data-preview="work:package">小包裹开锁</button>
+                    <button type="button" data-preview="work:trash-can">垃圾桶翻找</button>
+                  </div>
+                </section>
+                <section class="sound-lab-group">
+                  <h3>角色与交互</h3>
+                  <div class="sound-lab-grid">
+                    <button type="button" data-preview="step:pavement">脚步 · 便道</button>
+                    <button type="button" data-preview="step:park">脚步 · 公园</button>
+                    <button type="button" data-preview="step:road">脚步 · 车道</button>
+                    <button type="button" data-preview="sprintBreath">疾跑呼吸</button>
+                    <button type="button" data-preview="land">落地</button>
+                    <button type="button" data-preview="impact">撞击</button>
+                    <button type="button" data-preview="pickup">拾取</button>
+                    <button type="button" data-preview="uiClick">按钮点击</button>
+                    <button type="button" data-preview="talk">居民招呼</button>
+                    <button type="button" data-preview="vending">售卖机</button>
+                    <button type="button" data-preview="trade">交易完成</button>
+                    <button type="button" data-preview="wish:ok">许愿成功</button>
+                    <button type="button" data-preview="wish:fail">许愿失败</button>
+                    <button type="button" data-preview="roundEnd">回合结束</button>
+                  </div>
+                </section>
+                <section class="sound-lab-group">
+                  <h3>环境声（循环试听约 3 秒）</h3>
+                  <div class="sound-lab-grid">
+                    <button type="button" data-preview="ambience">傍晚环境声</button>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="intro-content">
+          <div class="intro-copy">
+            <p class="kicker">
+              <span>PROCEDURAL CITY / 01</span>
+              <span>金色时刻 · 生成式街区</span>
+            </p>
+            <h1 id="introTitle">晚风<br /><em>小城</em></h1>
+            <p class="lede">
+              在一条被晚风穿过的街道上醒来。<br />
+              城市由代码生长，每一扇窗都朝向落日。
+            </p>
+            <p class="hunt-brief"><span>寻物回合</span><i class="hunt-brief-divider" aria-hidden="true"></i><b>10:00</b></p>
+            <div class="difficulty-picker" id="soloDifficulty">
+              <div class="difficulty-picker-head">
+                <span>单人难度</span>
+                <small id="soloDifficultyDesc">休闲 · 原版规则 · 得分系数 ×1</small>
+              </div>
+              <div class="difficulty-options" id="soloDifficultyOptions" role="radiogroup" aria-label="单人模式难度">
+                <button type="button" class="difficulty-option is-active" data-difficulty="casual" role="radio" aria-checked="true" title="原版规则 · 得分系数 ×1">
+                  <b>休闲</b><small>CASUAL · ×1</small>
+                </button>
+                <button type="button" class="difficulty-option" data-difficulty="normal" role="radio" aria-checked="false" title="保险箱必须用保密钥匙 · 井盖必须用撬棍 · 得分系数 ×1.25">
+                  <b>正常</b><small>NORMAL · ×1.25</small>
+                </button>
+                <button type="button" class="difficulty-option" data-difficulty="hard" role="radio" aria-checked="false" title="同正常规则 · 移速上限 80% · 生命上限 50% · 急救包回血减半 · 得分系数 ×1.5">
+                  <b>困难</b><small>HARD · ×1.5</small>
+                </button>
+              </div>
+            </div>
+            <div class="actions">
+              <button id="startBtn" class="btn btn-primary" type="button">
+                <span>进入城市</span>
+                <span class="btn-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button id="randomIntroBtn" class="btn btn-ghost" type="button">换一座城</button>
+              <button id="openCoopBtn" class="btn btn-ghost" type="button">双人模式</button>
+            </div>
+            <p class="seed-note">
+              <span class="pulse-dot"></span>
+              每次种子都会生成新的路网、街区与天际线
+            </p>
+          </div>
+        </div>
+
+        <footer class="intro-foot">
+          <div class="control-chips" aria-label="操作说明">
+            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span>
+            <span><kbd>Shift</kbd> 疾走</span>
+            <span><kbd>Space</kbd> 跳跃</span>
+            <span><kbd>E</kbd> 拾取 / 开启 / 交谈 / 换物 / 许愿</span>
+            <span><kbd>B</kbd> 背包</span>
+            <span><kbd>M</kbd> 大地图</span>
+            <span><kbd>F</kbd> 联机积分板</span>
+            <span><kbd>Y</kbd> 提交 / 许愿</span>
+            <span><kbd>Q</kbd> 丢弃（放回脚下）</span>
+            <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> 功能道具</span>
+            <span><span class="mouse-icon"></span> 环视</span>
+            <span><kbd>Esc</kbd> 暂停</span>
+          </div>
+          <p class="credit">THREE.JS / WEBGL · 所有几何与纹理均在浏览器中生成</p>
+        </footer>
+      </section>
+
+      <section id="pause" class="screen pause" aria-labelledby="pauseTitle" hidden>
+        <div class="pause-card">
+          <p class="kicker">PAUSED / 漫游暂停</p>
+          <h2 id="pauseTitle">风停了一会儿</h2>
+          <p class="pause-lede">城市仍在窗外呼吸。整理一下呼吸，再继续走。</p>
+          <div class="pause-seed">
+            <span>当前种子</span>
+            <span id="pauseSeed" class="mono">—</span>
+          </div>
+          <div class="actions pause-actions">
+            <button id="resumeBtn" class="btn btn-primary" type="button">
+              <span>继续漫游</span>
+              <span class="btn-arrow" aria-hidden="true">↗</span>
+            </button>
+            <button id="pauseScoreBtn" class="btn btn-ghost pause-score-btn" type="button" hidden>
+              <span>队伍积分</span>
+              <kbd>F</kbd>
+            </button>
+            <button id="pauseRandomBtn" class="btn btn-ghost" type="button">换一座城</button>
+          </div>
+          <div class="pause-settings">
+            <label class="switch-field">
+              <input id="bobToggle" type="checkbox" checked />
+              <span class="switch-track"><span></span></span>
+              <span>步行颠簸</span>
+            </label>
+            <button id="pauseSoundBtn" class="text-btn" type="button">音效：开</button>
+          </div>
+          <div class="pause-exit">
+            <button id="pauseExitBtn" class="btn btn-ghost pause-exit-btn" type="button">退出到主界面</button>
+            <p id="pauseExitNote" class="pause-exit-note" hidden>组队模式下退出会立即结算本局，队友会直接看到结算结果</p>
+          </div>
+          <div class="pause-controls">
+            <div><kbd>W A S D</kbd><span>沿街漫步</span></div>
+            <div><kbd>SHIFT</kbd><span>疾走</span></div>
+            <div><kbd>SPACE</kbd><span>跳跃 / 越过路沿</span></div>
+            <div><kbd>E</kbd><span>拾取小物 / 装备栏物品（2 格，可替换） / 开启保险箱与小包裹 / 撬开井盖 / 翻找垃圾桶 / 与带感叹号的居民交谈 / 使用贴墙的自动售卖机 / 在水池许愿</span></div>
+            <div><kbd>1 / 2 / 3 / 4</kbd><span>使用保密钥匙 / 撬棍 / 手持探测单元 / 急救包（回复 20 点生命，困难难度减半为 10 点）</span></div>
+            <div><kbd>B</kbd><span>打开背包（暂停计时）</span></div>
+            <div><kbd>M</kbd><span>展开 / 收起大地图（查看全城与自己的位置，暂停计时）</span></div>
+            <div><kbd>F</kbd><span>联机模式：打开 / 收起队伍积分板（按暂停处理）</span></div>
+            <div><kbd>Q / Y</kbd><span>把选中的小物放回脚下（可重新或由队友捡走） / 在交谈中提交交换，或在水池旁投入小物许愿</span></div>
+            <div><kbd>N</kbd><span>开关音效</span></div>
+            <div><kbd>ESC</kbd><span>暂停</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="backpack" class="screen backpack" aria-labelledby="bagTitle" hidden>
+        <div class="backpack-card" id="backpackCard">
+          <header class="backpack-head">
+            <div>
+              <p class="kicker" id="bagKicker">INVENTORY / 局内背包</p>
+              <h2 id="bagTitle">今晚拾获</h2>
+              <p class="bag-lede" id="bagLede">40 格背包；选中低价值小物后按 Q 可以把它放在脚下（之后还能捡回来，双人模式下队友也能直接捡走）。头顶带感叹号的居民与贴墙的自动售卖机都收旧物换旧物；走到公园中央水池旁，还能投入小物许愿延长搜索时间。</p>
+            </div>
+            <div class="bag-summary">
+              <div><span>总价值 · 晚风币</span><strong id="bagScore">0</strong></div>
+              <div><span>格子</span><strong id="bagCount">0 / 40</strong></div>
+            </div>
+          </header>
+          <section id="npcDialog" class="npc-dialog" aria-live="polite" hidden>
+            <div class="npc-dialog-head">
+              <span class="npc-avatar" id="npcAvatar">沈</span>
+              <div class="npc-dialog-id">
+                <p class="kicker" id="npcDialogKicker">TRADER / 交换对象</p>
+                <h3 id="npcName">沈阿婆</h3>
+                <span id="npcRole">公园里的老邻居</span>
+              </div>
+              <div class="npc-want">
+                <span class="npc-want-label">想要</span>
+                <span class="npc-want-item">
+                  <span class="npc-want-icon" id="npcWantIcon"></span>
+                  <b id="npcWantName">旧车票</b>
+                </span>
+              </div>
+            </div>
+            <blockquote class="npc-offer" id="npcOffer">……</blockquote>
+            <p class="npc-note" id="npcNote">交谈期间搜索计时暂停 · 选中对方想要的东西后点击“提交”</p>
+          </section>
+          <div id="bagGrid" class="bag-grid" aria-label="40格背包"></div>
+          <footer class="backpack-foot">
+            <p><span class="bag-pause-dot"></span><span id="bagHint">方向键或点击选中 · 按 Q 丢弃低价值小物</span></p>
+            <div class="bag-foot-actions">
+              <button id="bagSubmit" class="btn btn-ghost" type="button" disabled title="在中央水池旁可投入小物许愿；与带感叹号的居民交谈或使用自动售卖机后可提交交换">提交 <kbd>Y</kbd></button>
+              <button id="bagDiscard" class="btn btn-ghost" type="button" disabled>丢弃 <kbd>Q</kbd></button>
+              <button id="bagClose" class="btn btn-primary" type="button">继续寻找 <kbd>B</kbd></button>
+            </div>
+          </footer>
+        </div>
+      </section>
+
+      <section id="npcTalk" class="npc-talk" role="dialog" aria-modal="true" aria-live="polite" aria-labelledby="npcTalkName" hidden>
+        <div class="npc-talk-card">
+          <div class="npc-talk-head">
+            <span class="npc-avatar npc-talk-avatar" id="npcTalkAvatar">沈</span>
+            <div class="npc-talk-id">
+              <p class="kicker" id="npcTalkKicker">CONVERSATION / 交谈</p>
+              <h2 id="npcTalkName">沈阿婆</h2>
+              <span id="npcTalkRole">公园里的老邻居</span>
+            </div>
+            <span class="npc-talk-pause"><i aria-hidden="true"></i>搜索计时暂停</span>
+          </div>
+          <div class="npc-talk-speech" id="npcTalkSpeech"></div>
+          <div class="npc-talk-choices" id="npcTalkChoices"></div>
+          <p class="npc-talk-hint" id="npcTalkHint">交谈不占探索时间 · <kbd>Esc</kbd> 先不换 · 数字键选择</p>
+        </div>
+      </section>
+
+      <section id="equipSwap" class="equip-swap" role="dialog" aria-modal="true" aria-labelledby="equipSwapTitle" aria-describedby="equipSwapLede" hidden>
+        <div class="equip-swap-card">
+          <p class="kicker">EQUIPMENT FULL / 装备栏已满</p>
+          <h2 id="equipSwapTitle">选择要替换的装备</h2>
+          <p class="equip-swap-lede" id="equipSwapLede">装备栏最多放 2 件。被替换下来的装备会放回脚下，之后可以重新捡起。</p>
+          <div class="equip-swap-choices" id="equipSwapChoices"></div>
+          <button id="equipSwapCancel" class="btn btn-ghost equip-swap-cancel" type="button">先不替换 <kbd>Esc</kbd></button>
+        </div>
+      </section>
+
+      <section id="bigMap" class="big-map" role="dialog" aria-modal="true" aria-label="晚风小城大地图" hidden>
+        <button id="bigMapBackdrop" class="big-map-backdrop" type="button" tabindex="-1" aria-label="关闭大地图"></button>
+        <div class="big-map-card">
+          <header class="big-map-head">
+            <div>
+              <p class="kicker">CITY ATLAS / 晚风城区</p>
+              <h2 id="bigMapTitle">晚风小城 · 大地图</h2>
+              <p class="big-map-sub">全城街区一览 · 北向朝上</p>
+            </div>
+            <div class="big-map-head-side">
+              <div class="big-map-place">
+                <span>当前所在</span>
+                <strong id="bigMapPlace">中央大道 · 晚风大道</strong>
+              </div>
+              <button id="bigMapClose" class="spawn-info-close" type="button" aria-label="关闭大地图">×</button>
+            </div>
+          </header>
+          <div class="big-map-stage">
+            <canvas id="bigMapCanvas" aria-label="晚风小城全城地图与你的位置"></canvas>
+            <span class="big-map-north" aria-hidden="true">N · 北</span>
+            <div class="big-map-legend" aria-hidden="true">
+              <span><i class="big-map-dot is-player"></i>你的位置</span>
+              <span><i class="big-map-dot is-safe"></i>未开保险箱</span>
+              <span id="bigMapPartnerLegend" hidden><i class="big-map-dot is-partner"></i>队友</span>
+              <span id="bigMapScanLegend" hidden><i class="big-map-dot is-scan-key"></i>保密钥匙 <i class="big-map-dot is-scan-crowbar"></i>撬棍 · 探测中</span>
+            </div>
+          </div>
+          <footer class="big-map-foot">
+            <span id="bigMapMeta">晚风城区 · 10 × 10 街区</span>
+            <span><kbd>M</kbd> 或 <kbd>Esc</kbd> 关闭 · 点击背景也可关闭</span>
+          </footer>
+        </div>
+      </section>
+
+      <section id="scoreboard" class="screen scoreboard" role="dialog" aria-modal="true" aria-labelledby="scoreboardTitle" hidden>
+        <button id="scoreboardBackdrop" class="scoreboard-backdrop" type="button" tabindex="-1" aria-label="关闭积分板"></button>
+        <div class="scoreboard-card">
+          <header class="scoreboard-head">
+            <div>
+              <p class="kicker">TEAM SCORE / 队伍积分</p>
+              <h2 id="scoreboardTitle">联机积分板</h2>
+              <p class="scoreboard-sub" id="scoreboardSub">查看期间按暂停处理 · 关闭后继续本局</p>
+            </div>
+            <button id="scoreboardClose" class="spawn-info-close" type="button" aria-label="关闭积分板">×</button>
+          </header>
+          <div class="scoreboard-players">
+            <article class="score-player is-self">
+              <header>
+                <span class="score-player-badge">你</span>
+                <h3 id="scoreSelfName">玩家 1（你）</h3>
+              </header>
+              <strong id="scoreSelfValue">0</strong>
+              <p><span>背包</span><b id="scoreSelfCount">0 / 40</b></p>
+              <small>晚风币 · 当前背包估值</small>
+            </article>
+            <article class="score-player is-partner" id="scorePartnerCard" data-state="online">
+              <header>
+                <span class="score-player-badge">队友</span>
+                <h3 id="scorePartnerName">玩家 2（队友）</h3>
+                <em id="scorePartnerState" data-state="online">在线</em>
+              </header>
+              <strong id="scorePartnerValue">0</strong>
+              <p><span>背包</span><b id="scorePartnerCount">0 / 40</b></p>
+              <small id="scorePartnerMeta">晚风币 · 队友当前背包估值</small>
+            </article>
+          </div>
+          <div class="scoreboard-team">
+            <div><span>两人合计</span><strong id="scoreTeamSum">0</strong></div>
+            <div><span id="scoreTeamFinalLabel">预计最终得分</span><strong id="scoreTeamFinal">0</strong></div>
+          </div>
+          <p class="scoreboard-note" id="scoreboardNote">最终得分 = (两人得分之和) × 0.6 × 难度系数</p>
+          <p class="scoreboard-hint" id="scoreboardHint">按 F 或 Esc 关闭积分板并继续本局</p>
+          <div class="scoreboard-actions">
+            <button id="scoreboardDone" class="btn btn-primary" type="button">
+              <span id="scoreboardDoneLabel">继续漫游</span>
+              <span class="btn-arrow" aria-hidden="true">↗</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="results" class="screen results" aria-labelledby="resultTitle" hidden>
+        <div class="results-card" id="resultsCard">
+          <p class="kicker" id="resultKicker">TIME UP / 时间到</p>
+          <div class="result-head">
+            <div class="result-rank" id="resultRank">A</div>
+            <div class="result-copy">
+              <h2 id="resultTitle">黄昏拾光者</h2>
+              <p id="resultQuote">这座城市把最柔软的故事留给了愿意停下的人。</p>
+            </div>
+          </div>
+          <div class="result-scoreline">
+            <strong id="resultScore">0</strong>
+            <span>晚风币</span>
+            <small id="resultScoreLabel">本局总估值</small>
+          </div>
+          <div id="resultTeam" class="result-team" hidden>
+            <div><span id="resultNameA">玩家 1</span><strong id="resultScoreA">0</strong></div>
+            <span class="result-team-op">+</span>
+            <div><span id="resultNameB">玩家 2</span><strong id="resultScoreB">0</strong></div>
+            <span class="result-team-op">=</span>
+            <div><span>两人合计</span><strong id="resultTeamSum">0</strong></div>
+            <span class="result-team-op" id="resultTeamCoefOp">× 0.6</span>
+            <div class="result-team-final"><span>最终得分</span><strong id="resultTeamFinal">0</strong></div>
+          </div>
+          <div class="result-stats">
+            <div><span>背包</span><strong id="resultCollected">0 / 40</strong></div>
+            <div><span>剩余时间</span><strong id="resultTime">00:00</strong></div>
+            <div><span>得分率</span><strong id="resultPercent">0%</strong></div>
+          </div>
+          <div class="actions result-actions">
+            <button id="replayBtn" class="btn btn-primary" type="button">
+              <span>再来一局</span><span class="btn-arrow" aria-hidden="true">↻</span>
+            </button>
+            <button id="resultsNewCityBtn" class="btn btn-ghost" type="button">换一座城</button>
+          </div>
+          <p class="result-hint" id="resultHint">背包只有 40 格 · 保留哪些小物，决定了这趟晚风的估值</p>
+        </div>
+      </section>
+
+      <div id="hud" class="hud" aria-hidden="true">
+        <div class="hud-top">
+          <div class="hud-brand">
+            <span class="hud-glyph">晚</span>
+            <span>晚风小城<small>DUSKTOWN · <span id="hudSeed">—</span></small></span>
+          </div>
+          <div class="compass-wrap" aria-label="罗盘">
+            <span id="headingLabel" class="compass-name">北</span>
+            <canvas id="compassCanvas"></canvas>
+          </div>
+          <div class="hud-weather">
+            <span id="hudClock" class="mono">17:46</span>
+            <span>金色时刻 · 18°C</span>
+          </div>
+        </div>
+
+        <aside class="round-hud" id="roundHud" aria-label="寻物回合信息">
+          <div class="health-block" id="healthBlock" role="progressbar" aria-label="生命值" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <div class="health-head">
+              <span>生命</span>
+              <span><b id="healthValue">100</b><small id="healthMax">/100</small></span>
+            </div>
+            <div class="health-track"><span id="healthFill"></span></div>
+          </div>
+          <div class="round-time-block">
+            <span>剩余时间</span>
+            <strong id="roundTime">10:00</strong>
+            <em id="roundWishBonus" class="round-wish-bonus" hidden></em>
+          </div>
+          <div class="round-stat-row">
+            <div class="round-value-stat" title="晚风币"><span>价值</span><b id="roundScore">0</b></div>
+            <div><span>背包</span><b id="roundCount">0</b><small id="roundCap">/40</small></div>
+          </div>
+          <div class="round-progress"><span id="roundProgress"></span></div>
+          <div class="round-difficulty" id="roundDifficulty">
+            <span>难度</span>
+            <b id="roundDifficultyName">休闲</b>
+            <em id="roundDifficultyCoef">得分 ×1</em>
+          </div>
+          <button class="round-bag" id="bagBtn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h14l-1 11H6l-1-11Z"/><path d="M9 9V6.5a3 3 0 0 1 6 0V9"/></svg>
+            背包 <kbd>B</kbd>
+          </button>
+        </aside>
+
+        <button id="minimapBtn" class="minimap-wrap" type="button" aria-label="打开大地图" title="打开大地图（M）">
+          <canvas id="minimapCanvas"></canvas>
+          <span class="minimap-n">N</span>
+          <span class="minimap-caption">晚风城区 / DUSK · 地图 M</span>
+        </button>
+
+        <aside class="tool-hud" id="toolHud" aria-label="装备与功能道具" aria-hidden="true" hidden>
+          <div class="equip-block" id="equipBlock" hidden>
+            <p class="tool-hud-label">装备栏 <span>/ EQUIPMENT · 2 格</span></p>
+            <div class="equip-slots" id="equipSlots" aria-label="装备栏（最多 2 件）"></div>
+          </div>
+          <p class="tool-hud-label" id="toolLabel">功能道具 <span>/ TOOLS</span></p>
+          <div class="tool-list" id="toolList"></div>
+          <p class="tool-scan-status" id="scanStatus" hidden>
+            <span class="tool-scan-dot" aria-hidden="true"></span>
+            探测中 · 全图 <b id="scanTime">20</b> 秒
+          </p>
+        </aside>
+
+        <div class="reticle" id="reticle" aria-hidden="true"><span></span></div>
+        <div class="tap-ripple" id="tapRipple" aria-hidden="true"></div>
+
+        <div class="pickup-prompt" id="pickupPrompt" aria-live="polite">
+          <kbd>E</kbd>
+          <span id="pickupAction">拾取</span>
+          <strong id="pickupName">黄铜钥匙</strong>
+          <em id="pickupValue">+3</em>
+        </div>
+        <div class="safe-scan" id="safeScan" aria-live="polite" aria-hidden="true">
+          <span class="safe-scan-tag">小型扫描仪 · SCAN</span>
+          <span class="safe-scan-label">保险箱内物品约值 · 2 位有效数字</span>
+          <strong id="safeScanValue">≈ 1,200¤</strong>
+        </div>
+        <div class="safe-status" id="safeStatus" aria-hidden="true">
+          <span class="safe-status-hold" id="safeStatusHold" aria-hidden="true"></span>
+          <div class="safe-status-head">
+            <span id="safeStatusLabel">保险箱解锁中</span>
+            <span class="safe-status-end">
+              <b id="safeStatusTime">0.0 秒</b>
+            </span>
+          </div>
+          <div class="safe-status-track" id="safeStatusTrack" role="progressbar" aria-label="解锁进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="safeStatusFill"></span></div>
+          <p class="safe-status-hint" id="safeStatusHint">长按弹窗 2 秒取消</p>
+        </div>
+        <div class="pickup-flash" id="pickupFlash" aria-live="polite"></div>
+
+        <div class="hud-bottom">
+          <div class="place">
+            <p class="place-kicker">当前街区 <span>/</span> <span id="motionState">驻足</span></p>
+            <h2><span id="placePrimary">中央大道</span><small id="placeSecondary">晚风大道</small></h2>
+            <p class="place-meta">槐树区 · 金色时刻 · 城市正在呼吸</p>
+          </div>
+          <div class="hud-controls" aria-label="操作提示">
+            <span><kbd>WASD</kbd> 移动</span>
+            <span><kbd>SHIFT</kbd> 疾走</span>
+            <span><kbd>SPACE</kbd> 跳跃</span>
+            <span><kbd>M</kbd> 地图</span>
+            <span><kbd>ESC</kbd> 暂停</span>
+          </div>
+          <div class="hud-actions">
+            <button id="pauseBtn" class="pause-btn" type="button" aria-label="暂停漫游">
+              <span></span><span></span>
+            </button>
+            <button id="muteBtn" class="sound-btn" type="button" aria-label="关闭音效" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9.5v5h3.2l4.3 3.6V5.9L7.2 9.5H4Z" />
+                <path class="wave wave-one" d="M15 9.1a4.3 4.3 0 0 1 0 5.8" />
+                <path class="wave wave-two" d="M17.6 6.8a7.5 7.5 0 0 1 0 10.4" />
+                <path class="mute-line" d="m15 9 5 6M20 9l-5 6" />
+              </svg>
+              <span>音效</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="touchControls" class="touch-controls">
+          <div id="joystick" class="joystick" aria-label="虚拟摇杆：在屏幕左侧任意位置按住拖动，推到外圈自动疾走">
+            <i class="joystick-sprint-ring" aria-hidden="true"></i>
+            <div id="joystickKnob" class="joystick-knob"></div>
+            <span>移动 · 推到底疾走</span>
+          </div>
+          <button id="jumpBtn" class="jump-btn" type="button" aria-label="跳跃">跳</button>
+          <button id="collectBtn" class="collect-btn" type="button" aria-label="拾取物品">拾取</button>
+        </div>
+      </div>
+
+      <section id="coopLobby" class="screen coop-lobby" aria-labelledby="coopTitle" hidden>
+        <div class="coop-card" role="dialog" aria-modal="true" aria-labelledby="coopTitle">
+          <header class="coop-head">
+            <div>
+              <p class="kicker">CO-OP LOBBY / 双人模式</p>
+              <h2 id="coopTitle">组队大厅</h2>
+            </div>
+            <button id="coopCloseBtn" class="coop-close" type="button" aria-label="关闭组队大厅">×</button>
+          </header>
+          <p id="coopLede" class="coop-lede">同一 WiFi 下的两台电脑组队进入同一座小城：共享物资与倒计时，最终得分是两人得分之和的 0.6 倍再乘难度系数。游戏难度由房主在准备界面选择。交换物品时把东西丢在脚下，让队友捡走即可。</p>
+
+          <div id="coopEntry" class="coop-view">
+            <div class="coop-option">
+              <span class="coop-step">01</span>
+              <h3>创建队伍</h3>
+              <p>自动生成一个房间密钥，也可以直接改成你想要的内容（1–16 个字符）；创建后把邀请链接发给队友，对方打开即可会合。</p>
+              <div class="coop-row">
+                <input
+                  id="coopCreateKey"
+                  class="mp-key-input coop-create-key"
+                  type="text"
+                  maxlength="16"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="输入或随机生成密钥"
+                  aria-label="新队伍密钥"
+                />
+                <button id="coopRerollBtn" class="btn btn-ghost mp-mini-btn" type="button">换一个</button>
+                <button id="coopCreateBtn" class="btn btn-primary coop-primary-btn" type="button">
+                  <span>创建队伍</span>
+                  <span class="btn-arrow" aria-hidden="true">↗</span>
+                </button>
+              </div>
+            </div>
+            <div class="coop-divider" aria-hidden="true"><span>或</span></div>
+            <div class="coop-option">
+              <span class="coop-step">02</span>
+              <h3>加入队伍</h3>
+              <p>输入队友给你的密钥，也可以直接粘贴整条邀请链接。</p>
+              <div class="coop-row">
+                <input
+                  id="mpKeyInput"
+                  class="mp-key-input"
+                  type="text"
+                  maxlength="16"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="输入或粘贴密钥 / 邀请链接"
+                  aria-label="组队密钥"
+                />
+                <button id="mpJoinBtn" class="btn btn-ghost coop-primary-btn" type="button">加入队伍</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="coopWaiting" class="coop-view" hidden>
+            <div class="coop-room">
+              <span class="coop-room-label">队伍密钥</span>
+              <strong id="coopRoomKey" class="coop-room-key">—</strong>
+            </div>
+            <div id="mpInvite" class="mp-invite" hidden>
+              <code id="mpInviteUrl" class="mp-invite-url" tabindex="0" aria-label="邀请链接"></code>
+              <button id="mpCopyInviteBtn" class="btn btn-ghost mp-mini-btn" type="button">复制邀请链接</button>
+            </div>
+            <div class="coop-waiting-row">
+              <span class="coop-pulse" aria-hidden="true"></span>
+              <span id="coopWaitingText">正在连接组队服务器…</span>
+            </div>
+            <div class="coop-actions">
+              <button id="mpCancelWaitBtn" class="btn btn-ghost" type="button">取消等待</button>
+            </div>
+          </div>
+
+          <div id="coopStaging" class="coop-view" hidden>
+            <div class="coop-city">
+              <span id="coopCityLabel" class="coop-room-label">城市种子</span>
+              <strong id="coopCitySeed" class="coop-room-key">—</strong>
+            </div>
+            <ul class="coop-members" aria-label="队伍成员">
+              <li id="coopMemberSelf" data-state="waiting">
+                <i aria-hidden="true"></i><span id="coopSelfName">你</span><em id="coopSelfState">未准备</em>
+              </li>
+              <li id="coopMemberPartner" data-state="waiting">
+                <i aria-hidden="true"></i><span id="coopPartnerName">队友</span><em id="coopPartnerState">等待进入…</em>
+              </li>
+            </ul>
+            <div class="difficulty-picker coop-difficulty" id="coopDifficulty">
+              <div class="difficulty-picker-head">
+                <span>游戏难度</span>
+                <small id="coopDifficultyDesc">由房主选择 · 当前 休闲 · 得分系数 ×1</small>
+              </div>
+              <div class="difficulty-options" id="coopDifficultyOptions" role="radiogroup" aria-label="双人模式难度">
+                <button type="button" class="difficulty-option is-active" data-difficulty="casual" role="radio" aria-checked="true" title="原版规则 · 得分系数 ×1">
+                  <b>休闲</b><small>CASUAL · ×1</small>
+                </button>
+                <button type="button" class="difficulty-option" data-difficulty="normal" role="radio" aria-checked="false" title="保险箱必须用保密钥匙 · 井盖必须用撬棍 · 得分系数 ×1.25">
+                  <b>正常</b><small>NORMAL · ×1.25</small>
+                </button>
+                <button type="button" class="difficulty-option" data-difficulty="hard" role="radio" aria-checked="false" title="同正常规则 · 移速上限 80% · 生命上限 50% · 急救包回血减半 · 得分系数 ×1.5">
+                  <b>困难</b><small>HARD · ×1.5</small>
+                </button>
+              </div>
+            </div>
+            <p id="coopStagingNote" class="coop-note">队伍已集齐。由房主在准备界面确定难度，双方都点击“进入小城”后，才会一起开始本局。</p>
+            <div class="coop-actions">
+              <button id="coopLeaveBtn" class="btn btn-ghost" type="button">退出队伍</button>
+              <button id="coopReadyBtn" class="btn btn-primary coop-primary-btn" type="button">
+                <span>进入新城</span>
+                <span class="btn-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </div>
+
+          <p id="mpStatus" class="mp-status" role="status" aria-live="polite">两台电脑打开同一网址，输入相同的密钥即可在同一座小城里会合</p>
+        </div>
+      </section>
+
+      <div id="toast" class="toast" role="status"></div>
+    </main>
+
+    <div id="rotateGate" class="rotate-gate" role="alertdialog" aria-modal="true" aria-labelledby="rotateGateTitle" aria-describedby="rotateGateDesc" aria-hidden="true">
+      <div class="rotate-gate-card">
+        <div class="rotate-phone" aria-hidden="true"><span></span></div>
+        <p class="kicker">LANDSCAPE ONLY / 横屏游玩</p>
+        <h2 id="rotateGateTitle">请把手机横过来</h2>
+        <p id="rotateGateDesc">晚风小城只支持横屏游玩。在浏览器中轻点屏幕即可进入全屏并锁定横屏，也可以直接把设备旋转到横屏。</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

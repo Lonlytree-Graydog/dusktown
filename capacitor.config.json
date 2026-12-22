@@ -1,0 +1,20 @@
+{
+  "appId": "com.dusktown.app",
+  "appName": "晚风小城",
+  "webDir": "android-web",
+  "server": {
+    "cleartext": true,
+    "allowNavigation": ["127.0.0.1"]
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "style": "DARK",
+      "insetsHandling": "native"
+    },
+    "Nodejs": {
+      "nodeDir": "nodejs",
+      "startMode": "auto"
+    }
+  }
+}

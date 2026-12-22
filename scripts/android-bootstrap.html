@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#121814" />
+    <title>晚风小城 · DUSKTOWN</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #121814;
+        --paper: #f2e6d2;
+        --amber: #e8a160;
+        --muted: #9aa59c;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        background: radial-gradient(circle at 50% 35%, #232b25 0%, var(--ink) 62%);
+        color: var(--paper);
+        font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px max(24px, env(safe-area-inset-left)) 24px max(24px, env(safe-area-inset-right));
+        text-align: center;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      main { max-width: 420px; width: 100%; }
+      .mark {
+        width: 64px; height: 64px; margin: 0 auto 18px;
+        border-radius: 16px; background: #1b2521;
+        border: 1px solid rgba(232, 161, 96, 0.4);
+        display: flex; align-items: center; justify-content: center;
+        font-size: 30px; color: var(--amber); letter-spacing: 0;
+      }
+      h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; letter-spacing: 0.12em; }
+      .sub { margin: 0 0 26px; font-size: 11px; letter-spacing: 0.32em; color: var(--muted); }
+      #status { margin: 0 0 14px; font-size: 15px; min-height: 1.5em; }
+      .bar {
+        height: 3px; border-radius: 2px; overflow: hidden;
+        background: rgba(242, 230, 210, 0.12);
+      }
+      .bar span {
+        display: block; height: 100%; width: 12%;
+        background: var(--amber); border-radius: 2px;
+        transition: width 0.5s ease;
+      }
+      #detail { display: block; margin-top: 12px; font-size: 11px; color: var(--muted); word-break: break-all; }
+      #retry {
+        margin-top: 20px; padding: 10px 28px; font: inherit; font-size: 15px;
+        color: var(--ink); background: var(--amber); border: 0; border-radius: 999px;
+        cursor: pointer;
+      }
+      #retry[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark">晚</div>
+      <h1>晚风小城</h1>
+      <p class="sub">DUSKTOWN · ANDROID</p>
+      <p id="status">正在启动本地服务…</p>
+      <div class="bar"><span id="bar"></span></div>
+      <small id="detail">正在唤醒 Node 运行时</small>
+      <button id="retry" type="button" hidden>重试</button>
+    </main>
+    <script>
+      (function () {
+        var DEFAULT_PORT = 41730;
+        var TIMEOUT_MS = 30000;
+        var statusEl = document.getElementById('status');
+        var detailEl = document.getElementById('detail');
+        var barEl = document.getElementById('bar');
+        var retryEl = document.getElementById('retry');
+        var startedAt = Date.now();
+        var readyPort = 0;
+        var runtimeReadyAt = 0;
+        var navigated = false;
+        var cap = window.Capacitor || {};
+        var nodejs = cap.Plugins && cap.Plugins.Nodejs;
+
+        function setStatus(text, detail) {
+          statusEl.textContent = text;
+          if (detail !== undefined) detailEl.textContent = detail;
+        }
+
+        function enterTown(port) {
+          if (navigated) return;
+          navigated = true;
+          barEl.style.width = '100%';
+          setStatus('本地服务已就绪，正在进入小城…', 'http://127.0.0.1:' + port);
+          var target = 'http://127.0.0.1:' + port + '/' + (window.location.search || '') + (window.location.hash || '');
+          window.setTimeout(function () { window.location.replace(target); }, 120);
+        }
+
+        if (nodejs && typeof nodejs.addListener === 'function') {
+          try {
+            nodejs.addListener('message', function (event) {
+              if (event && event.eventName === 'server-ready') {
+                var port = Number(event.args && event.args[0]);
+                if (port > 0) readyPort = port;
+              }
+            });
+          } catch (error) { /* bridge unavailable */ }
+        }
+
+        window.setTimeout(function () { barEl.style.width = '45%'; }, 300);
+
+        var poll = window.setInterval(function () {
+          if (readyPort) {
+            window.clearInterval(poll);
+            enterTown(readyPort);
+            return;
+          }
+          if (nodejs && typeof nodejs.isReady === 'function') {
+            nodejs.isReady().then(function (result) {
+              if (result && result.ready && !runtimeReadyAt) {
+                runtimeReadyAt = Date.now();
+                barEl.style.width = '82%';
+                setStatus('Node 运行时已就绪，等待本地服务监听…', '');
+              }
+            }).catch(function () {});
+          } else if (Date.now() - startedAt > 1500) {
+            setStatus('未找到 Node 运行时', '当前环境不支持应用内本地服务');
+          }
+          if (runtimeReadyAt && Date.now() - runtimeReadyAt > 900) {
+            window.clearInterval(poll);
+            enterTown(readyPort || DEFAULT_PORT);
+            return;
+          }
+          if (Date.now() - startedAt > TIMEOUT_MS) {
+            window.clearInterval(poll);
+            barEl.style.width = '100%';
+            setStatus('本地服务启动超时', '请点击重试；若仍失败，请在系统设置中清除本应用数据后重新打开');
+            retryEl.hidden = false;
+          }
+        }, 150);
+
+        retryEl.addEventListener('click', function () {
+          retryEl.hidden = true;
+          window.location.reload();
+        });
+      })();
+    </script>
+  </body>
+</html>
