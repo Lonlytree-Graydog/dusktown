@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "晚风小城 — 可自由漫游的程序化金色时刻城市",
+  "license": "MIT",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",

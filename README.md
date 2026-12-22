@@ -181,4 +181,4 @@ npm run preview
 
 ## 许可证
 
-本项目采用 [MIT License](LICENSE) 开源。第三方素材与参考项目的许可证与版权声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本项目采用 [MIT License](https://github.com/Lonlytree-Graydog/dusktown/blob/main/LICENSE) 开源。第三方素材与参考项目的许可证与版权声明见 [THIRD_PARTY_NOTICES.md](https://github.com/Lonlytree-Graydog/dusktown/blob/main/THIRD_PARTY_NOTICES.md)。

@@ -181,4 +181,4 @@ This project combines ideas from several public examples without using their dat
 
 ## License
 
-This project is open-sourced under the [MIT License](LICENSE). Licenses and copyright notices for third-party assets and reference projects are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This project is open-sourced under the [MIT License](https://github.com/Lonlytree-Graydog/dusktown/blob/main/LICENSE). Licenses and copyright notices for third-party assets and reference projects are listed in [THIRD_PARTY_NOTICES.md](https://github.com/Lonlytree-Graydog/dusktown/blob/main/THIRD_PARTY_NOTICES.md).
