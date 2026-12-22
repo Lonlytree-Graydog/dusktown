@@ -48,7 +48,7 @@ npm run preview
 
 The mobile app bundles a Node.js runtime (`@capawesome/capacitor-nodejs`, based on nodejs-mobile's Node 24.5.0). On launch, the phone starts the local service `server/standalone.js`: the same port serves the built web app (`dist/`) and the `/__mp` multiplayer service (default port 41730, automatically advancing if occupied), and the WebView loads `http://127.0.0.1:<port>/`. On desktop you can also run `node server/standalone.js --root dist --port 41730` to get the same single-port service.
 
-- **Test builds**: `release/晚风小城-Android测试版-arm64.apk` (for physical phones, about 50 MB, arm64-v8a only, debug-signed) and `release/晚风小城-Android测试版-通用.apk` (arm64-v8a + x86_64, about 95 MB, also for emulators). Both have identical features and install under the name “晚风小城”. GitHub Releases also publishes the latest installers.
+- **Test builds**: `release/dusktown-v1.0.1-android-arm64.apk` (for physical phones, about 50 MB, arm64-v8a only, debug-signed) and `release/dusktown-v1.0.1-android-universal.apk` (arm64-v8a + x86_64, about 95 MB, also for emulators). Both have identical features and install under the name “晚风小城”. GitHub Releases also publishes the latest installers.
 - **Building**: requires Android SDK (platform 37, build-tools 37, NDK 28.2.13676358, CMake 3.22.1), JDK 21, and `ANDROID_HOME`. Gradle 9.8.2 and the Node.js for Mobile Apps binaries are downloaded online on first build (the latter normally comes from GitHub Releases into `~/.gradle/caches/capawesome-capacitor-nodejs/`; if the network is blocked, point `nodejsMobileAndroidUrl` / `nodejsMobileAndroidSha256` to a mirror or local file first).
   - `npm run android:apk`: universal debug APK (arm64-v8a + x86_64)
   - `npm run android:apk:arm64`: arm64-v8a-only debug APK

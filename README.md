@@ -48,7 +48,7 @@ npm run preview
 
 手机端自带 Node.js 运行时（`@capawesome/capacitor-nodejs`，基于 nodejs-mobile 的 Node 24.5.0），打开应用时由手机自己拉起本地服务 `server/standalone.js`：同一个端口同时提供构建后的网页（`dist/`）与 `/__mp` 联机服务（默认 41730，端口被占用时自动顺延），WebView 加载 `http://127.0.0.1:<端口>/`。桌面端也可以直接运行 `node server/standalone.js --root dist --port 41730` 得到同样的单端口服务。
 
-- **测试包**：`release/晚风小城-Android测试版-arm64.apk`（真机，约 50 MB，仅 arm64-v8a；调试签名）与 `release/晚风小城-Android测试版-通用.apk`（arm64-v8a + x86_64，约 95 MB，模拟器也用这个）。两者功能相同，安装后桌面名称为“晚风小城”。
+- **测试包**：`release/dusktown-v1.0.1-android-arm64.apk`（真机，约 50 MB，仅 arm64-v8a；调试签名）与 `release/dusktown-v1.0.1-android-universal.apk`（arm64-v8a + x86_64，约 95 MB，模拟器也用这个）。两者功能相同，安装后桌面名称为“晚风小城”。
 - **构建**：需要 Android SDK（platform 37、build-tools 37、NDK 28.2.13676358、CMake 3.22.1）、JDK 21，并设置 `ANDROID_HOME`；Gradle 9.8.2 与 Node.js for Mobile Apps 二进制在首次构建时联网获取（后者默认从 GitHub Releases 下载到 `~/.gradle/caches/capawesome-capacitor-nodejs/`，网络不通时可先用 `nodejsMobileAndroidUrl` / `nodejsMobileAndroidSha256` 指向镜像或本地文件）。
   - `npm run android:apk`：通用调试 APK（arm64-v8a + x86_64）
   - `npm run android:apk:arm64`：仅 arm64-v8a 的调试 APK
