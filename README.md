@@ -29,13 +29,6 @@
 - **单人模式**：首页“单人难度”四选一，默认休闲，选择保存在浏览器本地（`localStorage` 的 `dusktown.soloDifficulty`），换一座城或再来一局后保持所选难度。
 - **双人模式**：难度由 **房主（玩家 1，槽位 0）** 在组队大厅的准备界面（“进入小城”/“进入新城”之前）确定并实时同步给队友；队友端只读并显示“由房主选择”，服务端也会忽略非房主发出的 `setDifficulty`。难度随 `roundStart`、重连快照与 `roundEnd` 下发，回合进行中不能更改；换城后房间保留上次难度，房主可在新城的准备界面重新选择；“再来一局”沿用当前难度。房主选择困难难度后，双方的生命上限、移速上限、容器规则、急救包回血与最终得分系数同时生效。
 
-## 1.1.0 更新摘要
-
-- **新难度「天空」**（得分系数 ×1.75，与休闲 / 正常 / 困难并列）：浮空街区与倒锥形底座、下方云海天空、悬浮无轮车辆、约半数车辆上方随机叠加另一辆不同配色飞车（约 5.5 米高、向后错开约 4 米）、固定绿 / 黄 / 红周期斑马线与两端路缘灯带、NPC 过街前时间估算、坠落扣除 15 点生命上限（上限低于 50 时无法冲刺，降到 0 或以下判负），被车撞不再掉落背包物品。
-- **HUD 速度读数**：局内左上角“晚风小城”文字旁新增很小的实时水平速度数字（m/s），网页版与 Android APP 均显示。
-- **帮助界面**：难度从总览中拆出为独立的「难度」标签页，四张难度卡片分栏展示。
-- **Android 1.1.0**：`versionName 1.1.0`、`versionCode 3`，同步最新网页资源，提供 arm64 与 universal 两个调试安装包。
-
 ## 运行
 
 ```bash
@@ -58,7 +51,7 @@ npm run preview
 
 手机端自带 Node.js 运行时（`@capawesome/capacitor-nodejs`，基于 nodejs-mobile 的 Node 24.5.0），打开应用时由手机自己拉起本地服务 `server/standalone.js`：同一个端口同时提供构建后的网页（`dist/`）与 `/__mp` 联机服务（默认 41730，端口被占用时自动顺延），WebView 加载 `http://127.0.0.1:<端口>/`。桌面端也可以直接运行 `node server/standalone.js --root dist --port 41730` 得到同样的单端口服务。
 
-- **测试包**：`release/dusktown-v1.1.0-android-arm64.apk`（真机，约 50 MB，仅 arm64-v8a；调试签名）与 `release/dusktown-v1.1.0-android-universal.apk`（arm64-v8a + x86_64，约 95 MB，模拟器也用这个）。两者功能相同，安装后桌面名称为“晚风小城”。
+- **测试包**：`release/` 目录下提供 Android 调试签名测试包——arm64 真机包（约 50 MB，仅 arm64-v8a）与通用包（arm64-v8a + x86_64，约 95 MB，模拟器也用这个）。两者功能相同，安装后桌面名称为“晚风小城”；最新安装包与更新说明见 GitHub Releases。
 - **构建**：需要 Android SDK（platform 37、build-tools 37、NDK 28.2.13676358、CMake 3.22.1）、JDK 21，并设置 `ANDROID_HOME`；Gradle 9.8.2 与 Node.js for Mobile Apps 二进制在首次构建时联网获取（后者默认从 GitHub Releases 下载到 `~/.gradle/caches/capawesome-capacitor-nodejs/`，网络不通时可先用 `nodejsMobileAndroidUrl` / `nodejsMobileAndroidSha256` 指向镜像或本地文件）。
   - `npm run android:apk`：通用调试 APK（arm64-v8a + x86_64）
   - `npm run android:apk:arm64`：仅 arm64-v8a 的调试 APK

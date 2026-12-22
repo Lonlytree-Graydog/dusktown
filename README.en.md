@@ -29,13 +29,6 @@ Before each round choose one of four levels—**Casual / Normal / Hard / Sky**. 
 - **Solo mode**: Pick one of the four “Solo Difficulty” options on the home screen; Casual is the default, the choice is saved locally (`localStorage` key `dusktown.soloDifficulty`), and it persists across “New City” and “Play Again”.
 - **Co-op mode**: The host (Player 1, slot 0) chooses the difficulty in the co-op lobby ready screen (before “Enter Town” / “Enter New Town”), and it is synced live to the teammate; the teammate's side is read-only and displays “Chosen by host”, and the server ignores `setDifficulty` from non-hosts. Difficulty travels with `roundStart`, reconnect snapshots and `roundEnd`, and cannot be changed mid-round. The room keeps its last difficulty after changing cities, and the host may re-select it in the new city's ready screen; “Play Again” keeps the current difficulty. When the host chooses Hard, both players' max health, speed cap, container rules, First-Aid healing and final score coefficient update together.
 
-## What's New in 1.1.0
-
-- **New Sky difficulty** (×1.75 score coefficient, alongside Casual / Normal / Hard): floating blocks with inverted tapered bases, a cloud sea below, hovering wheel-less vehicles, about half of them getting a differently colored upper car (about 5.5 m higher and about 4 m behind), fixed green / yellow / red crosswalk cycles with curb-side light strips, NPC crossing-time checks, 15 max-health loss per fall (no sprint below 50 max health, failure at 0 or below), and no backpack drops from car hits.
-- **HUD speed readout**: a tiny live horizontal speed number (m/s) sits beside “晚风小城” at the top-left during a round, shown on both web and the Android app.
-- **Help panel**: difficulty is split out from Overview into its own Difficulty tab with four difficulty cards.
-- **Android 1.1.0**: `versionName 1.1.0`, `versionCode 3`, with the latest web assets and arm64 / universal debug APKs.
-
 ## Running the Game
 
 ```bash
@@ -58,7 +51,7 @@ npm run preview
 
 The mobile app bundles a Node.js runtime (`@capawesome/capacitor-nodejs`, based on nodejs-mobile's Node 24.5.0). On launch, the phone starts the local service `server/standalone.js`: the same port serves the built web app (`dist/`) and the `/__mp` multiplayer service (default port 41730, automatically advancing if occupied), and the WebView loads `http://127.0.0.1:<port>/`. On desktop you can also run `node server/standalone.js --root dist --port 41730` to get the same single-port service.
 
-- **Test builds**: `release/dusktown-v1.1.0-android-arm64.apk` (for physical phones, about 50 MB, arm64-v8a only, debug-signed) and `release/dusktown-v1.1.0-android-universal.apk` (arm64-v8a + x86_64, about 95 MB, also for emulators). Both have identical features and install under the name “晚风小城”. GitHub Releases also publishes the latest installers.
+- **Test builds**: debug-signed Android test packages are provided under `release/`—an arm64 build for physical phones (about 50 MB, arm64-v8a only) and a universal build (arm64-v8a + x86_64, about 95 MB, also for emulators). Both have identical features and install under the name “晚风小城”; see GitHub Releases for the latest installers and release notes.
 - **Building**: requires Android SDK (platform 37, build-tools 37, NDK 28.2.13676358, CMake 3.22.1), JDK 21, and `ANDROID_HOME`. Gradle 9.8.2 and the Node.js for Mobile Apps binaries are downloaded online on first build (the latter normally comes from GitHub Releases into `~/.gradle/caches/capawesome-capacitor-nodejs/`; if the network is blocked, point `nodejsMobileAndroidUrl` / `nodejsMobileAndroidSha256` to a mirror or local file first).
   - `npm run android:apk`: universal debug APK (arm64-v8a + x86_64)
   - `npm run android:apk:arm64`: arm64-v8a-only debug APK
