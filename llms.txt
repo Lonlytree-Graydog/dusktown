@@ -1,0 +1,33 @@
+# DuskTown (晚风小城)
+
+> Open-source 3D browser scavenger-hunt game in a procedurally generated golden-hour city. Built with Three.js, Vite and Capacitor Android; solo and same-Wi-Fi co-op.
+
+DuskTown (Chinese name: 晚风小城; repository: `dusktown`) is a free, MIT-licensed browser game and Android app. Each round is a 10-minute hunt across 250 loot piles and 500 ground items, 24 safes, 30 small parcels, trash cans and manhole covers. Ten residents barter items, 30 vending machines trade unknown capsules, and the central fountain grants wish-based extra time. The game includes three difficulty levels, four functional tools, five equipment types (including the Compact Scanner), and a two-player co-op mode over the same Wi-Fi.
+
+## Core Documentation
+
+- [README (简体中文)](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.md): Full Chinese documentation covering gameplay, controls, co-op, Android builds and procedural generation.
+- [README (English)](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md): Complete English documentation for DuskTown.
+- [Latest release and Android APKs](https://github.com/Lonlytree-Graydog/dusktown/releases/latest): Download the latest debug-signed Android test builds (arm64-v8a and universal).
+
+## Game Reference
+
+- [Game Difficulty](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#game-difficulty): Casual, Normal and Hard rules, movement and health caps, and score coefficients.
+- [Controls](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#controls): Desktop keyboard and mouse controls, mobile landscape layout and touch interactions.
+- [Scavenger Round](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#scavenger-round): Items, Dusk Coin values, safes, parcels, manhole covers, trash cans, tools, five equipment types including the Compact Scanner, barter, vending machines, wishes and scoring.
+- [Co-op Mode](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#co-op-mode-same-wifi): Same-Wi-Fi two-player rooms, shared world, timer refunds and 0.6x team scoring.
+- [Procedural Generation Overview](https://github.com/Lonlytree-Graydog/dusktown/blob/main/README.en.md#procedural-generation-overview): How the city, pedestrians, traffic, loot and containers are generated.
+
+## Project Files
+
+- [package.json](https://github.com/Lonlytree-Graydog/dusktown/blob/main/package.json): Three.js and Vite dependencies and build scripts.
+- [src/main.js](https://github.com/Lonlytree-Graydog/dusktown/blob/main/src/main.js): Game bootstrap, HUD, input and round lifecycle.
+- [src/collectibles.js](https://github.com/Lonlytree-Graydog/dusktown/blob/main/src/collectibles.js): Item, container, equipment and Compact Scanner rules.
+- [server/multiplayer.js](https://github.com/Lonlytree-Graydog/dusktown/blob/main/server/multiplayer.js): Embedded co-op WebSocket server.
+- [LICENSE](https://github.com/Lonlytree-Graydog/dusktown/blob/main/LICENSE): MIT License.
+- [THIRD_PARTY_NOTICES.md](https://github.com/Lonlytree-Graydog/dusktown/blob/main/THIRD_PARTY_NOTICES.md): Third-party licenses and CC0 audio sources.
+
+## Optional
+
+- [All releases](https://github.com/Lonlytree-Graydog/dusktown/releases): Version history and Android test builds.
+- [Repository source](https://github.com/Lonlytree-Graydog/dusktown): GitHub repository and issue tracker.
