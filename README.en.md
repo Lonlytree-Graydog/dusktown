@@ -1,6 +1,6 @@
 # DuskTown · 晚风小城
 
-[![Version](https://img.shields.io/github/v/release/Lonlytree-Graydog/dusktown?label=version&color=e8b06f&style=flat-square)](https://github.com/Lonlytree-Graydog/dusktown/releases) [![License](https://img.shields.io/github/license/Lonlytree-Graydog/dusktown?label=license&color=e8b06f&style=flat-square)](https://github.com/Lonlytree-Graydog/dusktown/blob/main/LICENSE)
+[![Version](https://img.shields.io/github/v/release/Lonlytree-Graydog/dusktown?label=version&color=e8b06f&style=flat-square&sort=semver)](https://github.com/Lonlytree-Graydog/dusktown/releases) [![License](https://img.shields.io/github/license/Lonlytree-Graydog/dusktown?label=license&color=e8b06f&style=flat-square)](https://github.com/Lonlytree-Graydog/dusktown/blob/main/LICENSE)
 
 [简体中文](README.md) | **English**
 
