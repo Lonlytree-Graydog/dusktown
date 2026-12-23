@@ -269,6 +269,9 @@ export class Player {
    */
   _resolveDynamicPenetration(contacts = null) {
     if (this.dynamicColliderGroups.length === 0) return false;
+    // A player falling through the void is below the hovering cars and
+    // crosswalks; dynamic bodies must not shove or report them back onto land.
+    if (this.city.surfaceInfoAt(this.pos.x, this.pos.z).height == null) return false;
     const r = PLAYER_RADIUS;
     const epsilon = 0.015;
     let moved = false;

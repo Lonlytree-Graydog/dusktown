@@ -1061,6 +1061,10 @@ function flashDamage() {
 
 function handlePlayerImpact({ type, sprinting, collider, afterVoidFall = false }) {
   if (!gameActive || !roundStarted || roundEnded || bagOpen || health <= 0) return;
+  // A void fall always resolves through the fixed max-health penalty in
+  // handleVoidRespawn; collisions while falling over the void (or on the
+  // respawn frame) must not stack extra damage, knockback or drops on top.
+  if (afterVoidFall) return;
   // Wall time keeps the invulnerability window stable even if a frame stalls.
   const now = performance.now() / 1000;
   if (now - lastImpactTime < DAMAGE_COOLDOWN) return;
@@ -1077,9 +1081,9 @@ function handlePlayerImpact({ type, sprinting, collider, afterVoidFall = false }
 
   // Only a moving car (type 'car'; parked cars report as 'obstacle') shakes
   // loose a handful of backpack items. Sky difficulty disables car-hit drops
-  // entirely; other modes suppress them when a fall resolved in the same frame.
+  // entirely.
   const skyMode = Boolean(activeDifficulty().skyWorld);
-  if (type === 'car' && !skyMode && !afterVoidFall) dropRandomBagItemsOnCarHit();
+  if (type === 'car' && !skyMode) dropRandomBagItemsOnCarHit();
 
   // A moving car physically launches the player. The direction is dominated by
   // the car's travel vector so the body carries forward with its momentum,

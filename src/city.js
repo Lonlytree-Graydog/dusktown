@@ -1796,7 +1796,9 @@ export class ProceduralCity {
         if (target > cw.blend) {
           cw.blend = Math.min(1, cw.blend + dt / 1.0);
         } else {
-          cw.blend = Math.max(0, cw.blend - dt / 0.2);
+          // Vanish together with the walkable deck: a lingering visual would
+          // keep the stripes on screen over void after support is gone.
+          cw.blend = 0;
         }
         this._writeSkyCrosswalk(cw);
         dirty = true;
