@@ -41,7 +41,7 @@ async function main() {
   copyEntry(path.join(ROOT, 'src', 'difficulty.js'), path.join(NODE_PROJECT, 'src', 'difficulty.js'));
   fs.writeFileSync(
     path.join(NODE_PROJECT, 'package.json'),
-    `${JSON.stringify({ name: 'dusktown-node-server', version: '1.1.0', private: true, type: 'module', main: 'server/standalone.js' }, null, 2)}\n`,
+    `${JSON.stringify({ name: 'dusktown-node-server', version: '1.1.1', private: true, type: 'module', main: 'server/standalone.js' }, null, 2)}\n`,
   );
 
   copyEntry(path.join(ROOT, 'scripts', 'android-bootstrap.html'), path.join(WEB, 'index.html'));
